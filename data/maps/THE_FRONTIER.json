@@ -1,0 +1,151 @@
+{
+  "id": "the_frontier",
+  "status": "draft_test_layout",
+  "width": 6000,
+  "height": 4000,
+  "homeworlds": [
+    {
+      "id": "a",
+      "x": 600,
+      "y": 2000
+    },
+    {
+      "id": "b",
+      "x": 5400,
+      "y": 2000
+    }
+  ],
+  "objectives": [
+    {
+      "id": "moon_a",
+      "type": "moon",
+      "x": 600,
+      "y": 900,
+      "owner": "a",
+      "first_capture_trade": 0,
+      "capacity_bonus": 0,
+      "pirates": {}
+    },
+    {
+      "id": "moon_b",
+      "type": "moon",
+      "x": 5400,
+      "y": 3100,
+      "owner": "b",
+      "first_capture_trade": 0,
+      "capacity_bonus": 0,
+      "pirates": {}
+    },
+    {
+      "id": "mine_a",
+      "type": "mine",
+      "x": 1650,
+      "y": 700,
+      "owner": null,
+      "first_capture_trade": 2,
+      "capacity_bonus": 0,
+      "pirates": {
+        "raider": 2
+      }
+    },
+    {
+      "id": "mine_b",
+      "type": "mine",
+      "x": 4350,
+      "y": 3300,
+      "owner": null,
+      "first_capture_trade": 2,
+      "capacity_bonus": 0,
+      "pirates": {
+        "raider": 2
+      }
+    },
+    {
+      "id": "relay_a",
+      "type": "relay",
+      "x": 1650,
+      "y": 3100,
+      "owner": null,
+      "first_capture_trade": 0,
+      "capacity_bonus": 5,
+      "pirates": {
+        "raider": 3,
+        "marauder": 1
+      }
+    },
+    {
+      "id": "relay_b",
+      "type": "relay",
+      "x": 4350,
+      "y": 900,
+      "owner": null,
+      "first_capture_trade": 0,
+      "capacity_bonus": 5,
+      "pirates": {
+        "raider": 3,
+        "marauder": 1
+      }
+    },
+    {
+      "id": "station_a",
+      "type": "station",
+      "x": 3000,
+      "y": 450,
+      "owner": null,
+      "first_capture_trade": 3,
+      "capacity_bonus": 0,
+      "pirates": {
+        "raider": 3,
+        "marauder": 1
+      }
+    },
+    {
+      "id": "station_b",
+      "type": "station",
+      "x": 3000,
+      "y": 3550,
+      "owner": null,
+      "first_capture_trade": 3,
+      "capacity_bonus": 0,
+      "pirates": {
+        "raider": 3,
+        "marauder": 1
+      }
+    },
+    {
+      "id": "stronghold",
+      "type": "stronghold",
+      "x": 3000,
+      "y": 2000,
+      "owner": null,
+      "first_capture_trade": 8,
+      "capacity_bonus": 10,
+      "pirates": {
+        "raider": 4,
+        "marauder": 3,
+        "warlord": 1
+      }
+    }
+  ],
+  "terrain": [],
+  "pirate_types": {
+    "raider": {
+      "hull": 3,
+      "combat": 1,
+      "speed": 90,
+      "range": 100
+    },
+    "marauder": {
+      "hull": 6,
+      "combat": 3,
+      "speed": 65,
+      "range": 160
+    },
+    "warlord": {
+      "hull": 12,
+      "combat": 6,
+      "speed": 40,
+      "range": 250
+    }
+  }
+}
