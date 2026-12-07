@@ -1,0 +1,21 @@
+{
+  "name": "@star-realms/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --external:@colyseus/* --external:zod --outfile=dist/server.js",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@colyseus/core": "0.18.30",
+    "@colyseus/ws-transport": "0.18.5",
+    "@star-realms/protocol": "0.0.0",
+    "@star-realms/simulation": "0.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "tsx": "4.23.15"
+  }
+}

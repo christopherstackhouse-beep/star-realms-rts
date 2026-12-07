@@ -1,0 +1,22 @@
+import type { MatchEndpoint, PlayerId } from '@star-realms/protocol';
+import type { Match } from './match';
+
+export class LocalMatchAdapter implements MatchEndpoint {
+  constructor(private readonly match: Match) {}
+
+  submit(playerId: PlayerId, input: unknown) {
+    return this.match.submit(playerId, input);
+  }
+
+  getProjection(playerId: PlayerId) {
+    return this.match.getProjection(playerId);
+  }
+
+  step() {
+    this.match.step();
+  }
+
+  get tickRate() {
+    return this.match.tickRate;
+  }
+}
