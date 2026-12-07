@@ -8,15 +8,39 @@ export const COMMAND_MESSAGE = 'command';
 export const COMMAND_RESULT_MESSAGE = 'command-result';
 export const PROJECTION_MESSAGE = 'projection';
 
+export const FORMATIONS = ['balanced', 'wedge', 'screen', 'spread'] as const;
+export type Formation = (typeof FORMATIONS)[number];
+export const FORMATION_NAMES: Record<Formation, string> = {
+  balanced: 'Balanced',
+  wedge: 'Offensive wedge',
+  screen: 'Defensive screen',
+  spread: 'Spread',
+};
+
+const entityId = z.string().min(1).max(64);
+const shipIds = z.array(entityId).min(1).max(256);
+const formation = z.enum(FORMATIONS);
+const point = z.strictObject({ x: z.number(), y: z.number() });
+const fleetId = entityId;
+
 export const commandSchema = z.strictObject({
   playerId: z.enum(PLAYER_IDS),
   matchId: z.string().min(1).max(128),
   sequence: z.int().positive(),
   tick: z.int().nonnegative(),
-  payload: z.strictObject({ type: z.literal('probe') }),
+  payload: z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('probe') }),
+    z.strictObject({ type: z.literal('move'), target: point, shipIds, formation }),
+    z.strictObject({ type: z.literal('move-fleet'), target: point, fleetId }),
+    z.strictObject({ type: z.literal('create-fleet'), name: z.string().trim().min(1).max(32), shipIds, formation }),
+    z.strictObject({ type: z.literal('fleet-members'), fleetId, action: z.enum(['add', 'remove']), shipIds }),
+    z.strictObject({ type: z.literal('fleet-formation'), fleetId, formation }),
+    z.strictObject({ type: z.literal('assign-group'), group: z.int().min(0).max(9), shipIds }),
+  ]),
 });
 
 export type Command = z.infer<typeof commandSchema>;
+export type CommandPayload = Command['payload'];
 
 export type CommandResult =
   | { readonly accepted: true }
@@ -28,14 +52,42 @@ export type CommandResult =
         | 'wrong-match'
         | 'wrong-tick'
         | 'out-of-sequence'
-        | 'tick-already-queued';
+        | 'tick-already-queued'
+        | 'invalid-ships'
+        | 'invalid-fleet'
+        | 'out-of-bounds'
+        | 'fleet-name-in-use'
+        | 'fleet-limit';
     };
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ShipProjection extends Point {
+  readonly id: string;
+  readonly owner: PlayerId;
+  readonly unitId: 'scout' | 'viper';
+  readonly heading: number;
+  readonly speed: number;
+  readonly radius: number;
+  readonly moving: boolean;
+}
+
+export interface FleetProjection {
+  readonly id: string;
+  readonly name: string;
+  readonly formation: Formation;
+  readonly shipIds: readonly string[];
+  readonly destination: Point | null;
+}
 
 export interface PlayerProjection {
   readonly matchId: string;
   readonly playerId: PlayerId;
   readonly tick: number;
-  readonly phase: 'foundation';
+  readonly phase: 'battlefield';
   readonly tickRate: number;
   readonly own: {
     readonly authority: number;
@@ -45,6 +97,11 @@ export interface PlayerProjection {
     readonly privateFixture: number;
     readonly lastProbe: number | null;
   };
+  readonly ships: readonly ShipProjection[];
+  readonly fleets: readonly FleetProjection[];
+  readonly controlGroups: Readonly<Partial<Record<number, readonly string[]>>>;
+  readonly activeCapacity: number;
+  readonly contractedCapacity: number;
 }
 
 export interface MatchEndpoint {

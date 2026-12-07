@@ -1,0 +1,107 @@
+import { PLAYER_IDS } from '@star-realms/protocol';
+import { chooseFoundationCommand } from '@star-realms/ai';
+import type { CommandPayload, PlayerProjection, ShipProjection } from '@star-realms/protocol';
+import { LocalMatchAdapter, Match } from '@star-realms/simulation';
+import type { Catalog } from '@star-realms/simulation';
+
+const PLAYER = 'a';
+
+export class BattlefieldSession {
+  private readonly adapter: LocalMatchAdapter;
+  private readonly listeners = new Set<() => void>();
+  private readonly waiting: CommandPayload[] = [];
+  private hud: PlayerProjection;
+  private developmentVisibility = false;
+  private readonly stress: boolean;
+  current: PlayerProjection;
+  previous: readonly ShipProjection[];
+  ships: readonly ShipProjection[];
+  updatedAt = 0;
+  status = '';
+  lastTarget: { readonly x: number; readonly y: number } | null = null;
+  stepMs = 0;
+  maxStepMs = 0;
+
+  constructor(catalog: Catalog, stress: boolean) {
+    const localStress = import.meta.env.DEV && stress;
+    this.stress = localStress;
+    this.adapter = new LocalMatchAdapter(new Match({
+      matchId: 'local-battlefield', seed: 2026, catalog, stress: localStress,
+    }));
+    this.current = this.adapter.getProjection(PLAYER);
+    this.hud = this.current;
+    this.developmentVisibility = localStress;
+    this.ships = this.previous = this.visibleShips();
+  }
+
+  get period() { return 1000 / this.current.tickRate; }
+
+  snapshot = () => this.hud;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  setDevelopmentVisibility(value: boolean) {
+    if (!import.meta.env.DEV) return;
+    this.developmentVisibility = value;
+    this.ships = this.previous = this.visibleShips();
+  }
+
+  enqueue(payload: CommandPayload) {
+    this.waiting.push(payload);
+  }
+
+  advance(now: number) {
+    const action = this.waiting.shift();
+    let probed = false;
+    if (action) {
+      const result = this.adapter.submit(PLAYER, {
+        playerId: PLAYER, matchId: this.current.matchId, tick: this.current.tick,
+        sequence: this.current.own.nextSequence, payload: action,
+      });
+      this.status = result.accepted ? 'Order received' : `Order rejected · ${result.reason.replaceAll('-', ' ')}`;
+      if (result.accepted && 'target' in action) this.lastTarget = action.target;
+      probed = result.accepted && action.type === 'probe';
+    }
+
+    if (import.meta.env.DEV && this.stress && this.current.tick === this.current.tickRate * 2) {
+      for (const playerId of PLAYER_IDS) {
+        const view = this.adapter.getProjection(playerId);
+        this.adapter.submit(playerId, {
+          playerId, matchId: view.matchId, sequence: view.own.nextSequence, tick: view.tick,
+          payload: {
+            type: 'move', shipIds: view.ships.map(ship => ship.id), formation: 'balanced',
+            target: playerId === 'a' ? { x: 2330, y: 1560 } : { x: 3670, y: 2440 },
+          },
+        });
+      }
+    }
+    if (this.current.tick === 0) {
+      const ai = chooseFoundationCommand(this.adapter.getProjection('b'));
+      if (ai) this.adapter.submit('b', ai);
+    }
+
+    const start = performance.now();
+    this.adapter.step();
+    this.stepMs = performance.now() - start;
+    this.maxStepMs = Math.max(this.maxStepMs, this.stepMs);
+    this.previous = this.ships;
+    this.current = this.adapter.getProjection(PLAYER);
+    this.ships = this.visibleShips();
+    if (probed && this.current.own.lastProbe !== null) {
+      this.status = `Probe processed · ${this.current.own.lastProbe.toString(16).toUpperCase()}`;
+    }
+    this.updatedAt = now;
+
+    // The renderer reads both snapshots directly. Only the HUD subscribes to every fifth tick.
+    if (action || this.current.tick % 5 === 0) {
+      this.hud = this.current;
+      for (const listener of this.listeners) listener();
+    }
+  }
+
+  private visibleShips() {
+    return import.meta.env.DEV && this.developmentVisibility ? this.adapter.getDevelopmentShips() : this.current.ships;
+  }
+}

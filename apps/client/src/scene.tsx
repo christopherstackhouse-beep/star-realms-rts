@@ -1,123 +1,191 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  AmbientLight, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute,
-  GridHelper, Group, IcosahedronGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera,
-  Points, PointsMaterial, Scene, TorusGeometry, WebGLRenderer,
-} from 'three';
+import type { Point, ShipProjection } from '@star-realms/protocol';
+import type { Battlefield } from '@star-realms/simulation';
+import type { BattlefieldCamera } from './camera';
+import { bindFieldControls } from './controls';
+import type { FieldActions } from './controls';
+import { createFallbackRenderer, drawMinimap } from './render-2d';
+import { createBattlefieldRenderer } from './render-3d';
+import type { BattlefieldSession } from './session';
 
-function createPlaceholder() {
-  const scene = new Scene();
-  const camera = new PerspectiveCamera(42, 1, 0.1, 130);
-  camera.position.set(19, 16, 30);
-  camera.lookAt(0, 0, 0);
+const SITE_NAMES = {
+  moon: 'Resource moon',
+  mine: 'Asteroid mine',
+  relay: 'Comms relay',
+  station: 'Trading station',
+  stronghold: 'Pirate stronghold',
+  defense_station: 'Defense station',
+  salvage_field: 'Salvage field',
+};
 
-  const grid = new GridHelper(70, 35, 0x31586f, 0x183344);
-  grid.position.y = -2.6;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.38;
-  scene.add(grid, new AmbientLight(0xb3c9e8, 2.1));
-
-  const light = new DirectionalLight(0x98e2ff, 3.2);
-  light.position.set(-5, 8, 4);
-  scene.add(light);
-
-  const starPositions: number[] = [];
-  for (let i = 0; i < 360; i += 1) {
-    starPositions.push(((i * 479) % 701) / 7 - 50, ((i * 107) % 263) / 8 - 7, ((i * 157) % 503) / 8 - 46);
-  }
-  const stars = new BufferGeometry();
-  stars.setAttribute('position', new Float32BufferAttribute(starPositions, 3));
-  scene.add(new Points(stars, new PointsMaterial({ color: 0x8caec6, size: 0.11, opacity: 0.7, transparent: true })));
-
-  const rocks = new IcosahedronGeometry(1);
-  const ring = new TorusGeometry(2.9, 0.025, 6, 96);
-  const rockMaterial = new MeshStandardMaterial({ color: 0x263e58, flatShading: true, roughness: 0.86 });
-  const rockField = new Group();
-  for (let i = 0; i < 21; i += 1) {
-    const rock = new Mesh(rocks, rockMaterial);
-    rock.position.set(((i * 89) % 109) / 3 - 17, ((i * 23) % 17) / 9 - 1, ((i * 41) % 113) / 4 - 14);
-    rock.rotation.set(i * 0.4, i * 0.9, i * 0.3);
-    rock.scale.setScalar(0.18 + ((i * 7) % 9) / 14);
-    rockField.add(rock);
-  }
-  scene.add(rockField);
-
-  const buildMarker = (x: number, z: number, hue: number) => {
-    const marker = new Group();
-    const material = new MeshStandardMaterial({
-      color: new Color(hue), emissive: new Color(hue), emissiveIntensity: 0.52,
-      roughness: 0.37, metalness: 0.28, flatShading: true,
-    });
-    const crystal = new Mesh(rocks, material);
-    crystal.position.y = 1;
-    crystal.scale.set(1.48, 2.4, 1.48);
-    crystal.rotation.y = 0.34;
-    const orbit = new Mesh(ring, material);
-    orbit.rotation.x = Math.PI / 2;
-    const inner = new Mesh(ring, material);
-    inner.rotation.x = Math.PI / 2;
-    inner.scale.setScalar(0.77);
-    marker.add(crystal, orbit, inner);
-    marker.position.set(x, 0, z);
-    scene.add(marker);
-  };
-  buildMarker(-7, 3, 0x49e1d4);
-  buildMarker(7, -3, 0x9472dd);
-
-  return { scene, camera };
+interface SceneProps {
+  field: Battlefield;
+  camera: BattlefieldCamera;
+  session: BattlefieldSession;
+  actions: FieldActions;
+  reduced: boolean;
+  cinematic: boolean;
+  leaveCinematic(): void;
 }
 
-export default function PlaceholderScene() {
+export default function FrontierScene({ field, camera, session, actions, reduced, cinematic, leaveCinematic }: SceneProps) {
   const surface = useRef<HTMLCanvasElement>(null);
+  const fallback = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLElement>(null);
+  const selection = useRef<HTMLDivElement>(null);
+  const labels = useRef<HTMLDivElement>(null);
+  const minimap = useRef<HTMLCanvasElement>(null);
+  const performanceDisplay = useRef<HTMLOutputElement>(null);
   const [rendererState, setRendererState] = useState<'loading' | 'webgl' | 'fallback'>('loading');
+  const currentActions = useRef(actions);
+  currentActions.current = actions;
+
+  const sites = [
+    ...field.homeworlds.map(home => ({ ...home, name: home.id === session.current.playerId ? 'Homeworld A' : 'Homeworld B', tone: home.id, up: 150 })),
+    ...field.objectives.map(site => ({ ...site, name: SITE_NAMES[site.type], tone: 'neutral', up: site.type === 'stronghold' ? 120 : 76 })),
+  ];
 
   useEffect(() => {
     const canvas = surface.current;
-    const host = canvas?.parentElement;
-    if (!canvas || !host) return;
+    const alternate = fallback.current;
+    const host = stage.current;
+    const box = selection.current;
+    const miniature = minimap.current;
+    if (!canvas || !alternate || !host || !box || !miniature) return;
 
-    let renderer: WebGLRenderer;
+    let paint: ReturnType<typeof createBattlefieldRenderer> | ReturnType<typeof createFallbackRenderer>;
     try {
-      renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+      paint = createBattlefieldRenderer(canvas, field, reduced);
+      setRendererState('webgl');
     } catch {
+      paint = createFallbackRenderer(alternate, field);
       setRendererState('fallback');
-      return;
     }
 
-    const { scene, camera } = createPlaceholder();
-    const draw = () => {
-      const { clientWidth, clientHeight } = host;
-      if (!clientWidth || !clientHeight) return;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-      renderer.setSize(clientWidth, clientHeight, false);
-      camera.aspect = clientWidth / clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
+    const positions = [
+      ...field.homeworlds.map(site => ({ ...site, up: 150 })),
+      ...field.objectives.map(site => ({ ...site, up: site.type === 'stronghold' ? 120 : 76 })),
+    ];
+    const labelElements = [...(labels.current?.children ?? [])] as HTMLElement[];
+    let rendered: readonly ShipProjection[] = session.ships;
+    const controls = bindFieldControls(canvas, box, camera, session, () => currentActions.current, () => rendered);
+    let width = 0;
+    let height = 0;
+    const resize = () => {
+      width = host.clientWidth;
+      height = host.clientHeight;
+      if (!width || !height) return;
+      camera.resize(width, height);
+      paint.resize(width, height);
     };
-    draw();
-    const observer = new ResizeObserver(draw);
+    const observer = new ResizeObserver(resize);
     observer.observe(host);
-    setRendererState('webgl');
+    resize();
 
-    return () => {
-      observer.disconnect();
-      scene.traverse(object => {
-        if (object instanceof Mesh || object instanceof Points || object instanceof GridHelper) {
-          object.geometry.dispose();
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          for (const material of materials) material.dispose();
-        }
+    let animation = 0;
+    let lastFrame = 0;
+    let lastPaint = 0;
+    let lastMap = 0;
+    let sampleTime = 0;
+    let frames = 0;
+    let universeTick = -1;
+    let previous: ReadonlyMap<string, ShipProjection> = new Map();
+    function animate(now: number) {
+      animation = requestAnimationFrame(animate);
+      if (!width || !height || (reduced && now - lastPaint < 32)) return;
+      lastPaint = now;
+      const dt = lastFrame ? Math.min(0.09, (now - lastFrame) / 1000) : 0;
+      lastFrame = now;
+      controls.update(dt);
+      camera.update(dt);
+      if (universeTick !== session.current.tick) {
+        universeTick = session.current.tick;
+        previous = new Map(session.previous.map(ship => [ship.id, ship]));
+      }
+      const blend = Math.max(0, Math.min(1, (now - session.updatedAt) / session.period));
+      rendered = session.ships.map(ship => {
+        const old = previous.get(ship.id);
+        if (!old || (old.x === ship.x && old.y === ship.y && old.heading === ship.heading)) return ship;
+        const angle = Math.atan2(Math.sin(ship.heading - old.heading), Math.cos(ship.heading - old.heading));
+        return { ...ship, x: old.x + (ship.x - old.x) * blend, y: old.y + (ship.y - old.y) * blend, heading: old.heading + angle * blend };
       });
-      renderer.dispose();
+
+      paint.draw(camera, rendered, currentActions.current.selected, session.lastTarget);
+      for (const [index, site] of positions.entries()) {
+        const label = labelElements[index];
+        if (!label) continue;
+        const screen = camera.screen(site, width, height, site.up);
+        label.hidden = !screen.visible || screen.x < 30 || screen.x > width - 30 || screen.y < 24 || screen.y > height - 18;
+        if (!label.hidden) label.style.transform = `translate(${Math.round(screen.x)}px,${Math.round(screen.y)}px) translate(-50%,-100%)`;
+      }
+      if (now - lastMap > 90) {
+        lastMap = now;
+        drawMinimap(miniature!, field, camera, rendered, { width, height });
+        host!.dataset.cameraX = camera.x.toFixed(2);
+        host!.dataset.cameraY = camera.y.toFixed(2);
+        host!.dataset.cameraDistance = camera.distance.toFixed(2);
+        host!.dataset.cameraYaw = camera.yaw.toFixed(4);
+        host!.dataset.cameraPitch = camera.pitch.toFixed(4);
+      }
+      if (import.meta.env.DEV) {
+        if (!sampleTime) sampleTime = now;
+        frames += 1;
+        if (now - sampleTime >= 500) {
+          const fps = Math.round(frames * 1000 / (now - sampleTime));
+          const output = performanceDisplay.current;
+          if (output) {
+            output.value = `${fps} FPS · ${session.current.tickRate} Hz · ${rendered.length} active · max step ${session.maxStepMs.toFixed(2)} ms`;
+            output.dataset.fps = String(fps);
+            output.dataset.shipCount = String(rendered.length);
+            output.dataset.movingCount = String(rendered.filter(ship => ship.moving).length);
+            output.dataset.maxStep = session.maxStepMs.toFixed(2);
+          }
+          sampleTime = now;
+          frames = 0;
+        }
+      }
+    }
+    animation = requestAnimationFrame(animate);
+    return () => {
+      cancelAnimationFrame(animation);
+      observer.disconnect();
+      controls.dispose();
+      paint.dispose();
     };
-  }, []);
+  }, [camera, field, reduced, session]);
+
+  function centerMinimap(event: React.MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const point: Point = event.detail === 0 ? { x: field.width / 2, y: field.height / 2 } : {
+      x: (event.clientX - rect.left) / rect.width * field.width,
+      y: (event.clientY - rect.top) / rect.height * field.height,
+    };
+    camera.focus(point);
+  }
 
   return (
-    <div className="scene" role="img" aria-label="Placeholder space scene with teal and violet markers" data-renderer={rendererState}>
-      <canvas ref={surface} aria-hidden="true" />
-      {rendererState === 'fallback' && (
-        <div className="scene-fallback" aria-hidden="true"><i /><i /></div>
+    <section ref={stage} className={`frontier${cinematic ? ' cinematic' : ''}`} aria-label="The Frontier battlefield" data-renderer={rendererState}>
+      <canvas ref={fallback} className="battlefield-fallback" aria-hidden="true" hidden={rendererState !== 'fallback'} />
+      <canvas ref={surface} className={`battlefield-surface${rendererState === 'fallback' ? ' transparent' : ''}`} tabIndex={0} aria-label="Battlefield controls" />
+      <div ref={labels} className="site-labels" aria-hidden="true">
+        {sites.map(site => <span key={site.id} data-tone={site.tone} hidden>{site.name}</span>)}
+      </div>
+      <div ref={selection} className="selection-box" hidden />
+      {!cinematic && (
+        <div className="field-heading">
+          <h2>The Frontier</h2>
+          <span>6,000 × 4,000</span>
+        </div>
       )}
-    </div>
+      <div className="map-overlay" hidden={cinematic}>
+        <div className="map-caption"><span>Tactical map</span><span aria-hidden="true">N ↑</span></div>
+        <button className="minimap" type="button" aria-label="Navigate minimap" onClick={centerMinimap}>
+          <canvas ref={minimap} width={270} height={180} aria-hidden="true" />
+        </button>
+      </div>
+      {import.meta.env.DEV && !cinematic && <output ref={performanceDisplay} className="performance" aria-label="Development performance" />}
+      {cinematic && <button className="exit-cinematic" onClick={leaveCinematic}>Exit cinematic <kbd>Esc</kbd></button>}
+      {rendererState === 'fallback' && !cinematic && <span className="renderer-label">2D tactical view</span>}
+    </section>
   );
 }

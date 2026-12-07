@@ -25,7 +25,7 @@ export class FoundationRoom extends Room {
     this.match = new Match({
       matchId: this.roomId,
       seed: this.createSeed(),
-      balance: foundationCatalog().balance,
+      catalog: foundationCatalog(),
     });
 
     this.onMessage(COMMAND_MESSAGE, (client, message: unknown) => {

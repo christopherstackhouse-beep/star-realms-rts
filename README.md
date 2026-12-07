@@ -1,5 +1,5 @@
-# Star Realms RTS | Milestone 00
-Private fan prototype. Desktop-first browser RTS with touch support planned. Milestone 00 includes a local browser placeholder and an authoritative room for testing the shared foundation.
+# Star Realms RTS | Milestone 01
+Private fan prototype. Milestone 01 adds the interactive Frontier battlefield, movement, formations, and a first touch control scheme. The local demo and authoritative Colyseus room use the same simulation.
 
 Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_00.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
 
@@ -14,7 +14,20 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. **Run simulation probe** sends a test command through the local adapter and displays the result after a simulation tick. The Colyseus server listens at `127.0.0.1:2567` by default. Its `GET /health` returns the validated catalog size and configured tick rate. Use `npm run dev -w @star-realms/client` to run the local browser demo by itself. For a production build, run `npm run build`, then `npm run start -w @star-realms/server` for the built server and `npm run preview -w @star-realms/client` for the built browser client. The server accepts `HOST` and `PORT` overrides.
+Open `http://localhost:5173` to play the local battlefield. The Colyseus server listens at `127.0.0.1:2567` by default. Its `GET /health` returns the validated catalog size and configured tick rate. Use `npm run dev -w @star-realms/client` to run the local browser demo by itself. For a production build, run `npm run build`, then `npm run start -w @star-realms/server` for the built server and `npm run preview -w @star-realms/client` for the built browser client. The server accepts `HOST` and `PORT` overrides.
+
+## Battlefield controls
+
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Pan, zoom and turn | WASD or middle drag to pan, wheel to zoom, Q/E to rotate, Alt + middle drag or Alt + wheel to tilt | Drag to pan, pinch to zoom, use the distance presets for tilt and distance |
+| Select | Click one ship, Shift-click to toggle, or drag a box | Tap a ship, or use **Multi-select** and tap ships to toggle them |
+| Move | Right-click a destination | Select ships, choose **Tap move**, and tap the destination |
+| Fleets and formations | Create a named fleet from a selection, choose it in **Named fleets**, and set its formation. **Add selected** and **Remove selected** update membership. Orders from **Select fleet** use its membership. | The same controls work by tapping |
+| Control groups | Ctrl + 0–9 assigns the current selection. Press the number again to recall it. The HUD also shows buttons for assigned groups. | Tap an assigned group button |
+| Camera shortcuts | Home or **Homeworld** returns to your starting fleet. Click the minimap to pan there. **Hide HUD** enters cinematic mode. **Exit cinematic** or Esc restores the interface. | Tap **Homeworld**, the minimap, or the cinematic buttons |
+
+In Vite development mode, open **Settings and controls** and enable **Show both sides (local dev)** to inspect both fleets. Add `?stress=1` to start with 200 ships and automatically order both sides to move after two simulation seconds. The development display reports rendered FPS, configured tick rate, visible entity count and the longest simulation step. The production client omits these controls, and the room sends only the addressed player's ships.
 
 ## Checks
 
@@ -33,17 +46,24 @@ npm run test:e2e
 
 | Location | Responsibility |
 | --- | --- |
-| `apps/client` | Vite, React and Three.js placeholder with local match status and catalog validation |
+| `apps/client` | Vite/React battlefield, Three.js presentation, camera, HUD and touch input |
 | `apps/server` | Node and Colyseus server, room scheduling and addressed player snapshots |
 | `packages/protocol` | Validated command envelope, message names and projection contract |
-| `packages/simulation` | Catalog validation, fixed-tick match, seeded RNG and local adapter |
+| `packages/simulation` | Catalog validation, fixed-tick movement, obstacle routing, fleets, seeded RNG and local adapter |
 | `packages/ai` | View-only interface and one probe producer for exercising the local command path |
 | `tests/unit`, `tests/e2e` | Data, simulation, WebSocket integration and browser checks |
 
+## Milestone 01 implementation assumptions
+
+- The map's game coordinates remain unchanged. The terrain schema accepts the old empty list and optional explicit `asteroid_field` records with a center, radius and `blocksMovement` flag. When the list is empty, each mine gets a provisional 155-unit field partway toward the map center. Homeworlds and the stronghold also get temporary circular navigation footprints. Moons, mines, stations and relays are visual landmarks.
+- Ship speed comes from the unit database. Placeholder radius and acceleration derive from hull, and turn rate from ship class. Formations generate destination slots, use a shared speed limit, and regroup at arrival. Obstacles can make ships take different routes, and a blocked formation destination may shift to the nearby perimeter. Formation spacing and movement constants are provisional.
+- Each ship belongs to at most one named fleet. Adding a ship to another fleet transfers it. Empty fleets remain selectable in the fleet list. Control groups are per-player snapshots of ship IDs and survive selection and fleet edits.
+- Normal projections contain friendly ships and public landmarks. Sensor-based visibility, enemy contact history, multiplayer browser matchmaking and connection recovery belong to later milestones. The local browser demo uses the same validated orders as the room.
+- The current order limit is one accepted command per player per tick with consecutive sequences and a four-tick lookahead. A command scheduled ahead is checked again before execution because fleet membership can change. Fleet edits and movement remain deterministic in player-ID order.
+
 ## Milestone 00 decisions and open design items
 
-- The only command is a probe. It records a deterministic value in the addressed player's private fixture state. The local demo uses a fixed seed. The server chooses its own seed and binds player identity to the Colyseus session. The in-memory replay record carries the seed, accepted commands with their receipt ticks, and the current tick. Replays use the same catalog and balance as the original match.
-- The probe accepts one command per player per tick, with consecutive sequences and scheduling from the current tick through four ticks ahead. Commands at the same tick execute in player-ID order. This policy applies to the foundation probe. Gameplay command ordering and latency policy still need design review.
+- The foundation probe remains available in Settings and controls. It records a deterministic value in the addressed player's private fixture state. The local demo uses a fixed seed. The server chooses its own seed and binds player identity to the Colyseus session. The in-memory replay record carries the seed, accepted commands with their receipt ticks, and the current tick. Replays use the same catalog and balance as the original match.
 - The room assigns two seats. After a departure it closes to new joins, which prevents another session from inheriting a prior player's projection. Private lobby access and reconnection are future milestone work.
 - The inherited balance copy inside the unit database lacks fields from the standalone balance file. Validation uses the standalone file. The catalog contains 50 designs including Command Relay, while the roadmap's “Core roster” wording leaves the counting convention open. The 80-card total comes from the 46 finite market designs.
-- Blob World has a blank printed-defense field and a provisional hull of 7. Legacy weapon ranges and prose effects, including Junkyard's superseded scrap text, remain design inputs. The map schema accepts the current empty terrain list until terrain geometry is specified.
+- Blob World has a blank printed-defense field and a provisional hull of 7. Legacy weapon ranges and prose effects, including Junkyard's superseded scrap text, remain design inputs.
