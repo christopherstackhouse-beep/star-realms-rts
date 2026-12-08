@@ -7,7 +7,7 @@ const catalogResult = loadCatalog();
 if (!catalogResult.success) throw catalogResult.error;
 const catalog = catalogResult.data;
 const field = getBattlefield(catalog.map);
-const setup = (stress = false) => new LocalMatchAdapter(new Match({ matchId: 'battlefield', seed: 31, catalog, stress }));
+const setup = (stress = false) => new LocalMatchAdapter(new Match({ matchId: 'battlefield', seed: 31, catalog, stress, autoTrade: false }));
 
 function submit(match: LocalMatchAdapter, payload: CommandPayload, playerId: PlayerId = 'a') {
   const view = match.getProjection(playerId);

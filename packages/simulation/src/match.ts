@@ -1,12 +1,15 @@
 import { commandSchema, PLAYER_IDS } from '@star-realms/protocol';
-import type { Command, CommandPayload, CommandResult, MatchEndpoint, PlayerId, PlayerProjection } from '@star-realms/protocol';
+import type { Command, CommandPayload, CommandResult, Deployment, MatchEndpoint, PlayerId, PlayerProjection, PurchaseReceipt, PurchaseRejection, TradeDeposit } from '@star-realms/protocol';
 import type { Catalog } from './catalog';
 import { getBattlefield } from './battlefield';
 import type { Battlefield } from './battlefield';
 import { FleetMovement, projectFleet } from './fleets';
 import type { Fleet } from './fleets';
-import { projectShip, spawnShips, stepShips } from './ships';
+import { projectShip, spawnShip, spawnShips, stepShips } from './ships';
 import type { Ship } from './ships';
+import { Market } from './market';
+import { TradeRoutes } from './trade';
+import { tradeAmount, tradeUnits } from './currency';
 import { createSeededRng } from './rng';
 
 const FUTURE_TICK_LIMIT = 4;
@@ -16,6 +19,8 @@ interface MatchOptions {
   readonly seed: number;
   readonly catalog: Catalog;
   readonly stress?: boolean;
+  readonly autoTrade?: boolean;
+  readonly marketUnitIds?: readonly string[];
 }
 
 interface ReplayEntry {
@@ -31,6 +36,11 @@ interface RuntimePlayer {
   readonly fleets: Map<string, Fleet>;
   readonly groups: Map<number, readonly string[]>;
   nextFleet: number;
+  nextPurchase: number;
+  trade: number;
+  readonly deployments: Deployment[];
+  readonly deposits: TradeDeposit[];
+  lastPurchase: PurchaseReceipt | null;
 }
 
 export class Match implements MatchEndpoint {
@@ -43,7 +53,9 @@ export class Match implements MatchEndpoint {
   private readonly field: Battlefield;
   private readonly ships: Ship[];
   private readonly movement: FleetMovement;
-  private readonly shipById: ReadonlyMap<string, Ship>;
+  private readonly shipById: Map<string, Ship>;
+  private readonly market: Market;
+  private readonly tradeRoutes: TradeRoutes;
 
   constructor(private readonly options: MatchOptions) {
     this.tickRate = options.catalog.balance.simulation_hz;
@@ -51,10 +63,17 @@ export class Match implements MatchEndpoint {
     this.ships = spawnShips(options.catalog, this.field, options.stress ?? false);
     this.movement = new FleetMovement(this.field);
     this.shipById = new Map(this.ships.map(ship => [ship.id, ship]));
+    this.market = new Market(options.catalog, options.seed, options.marketUnitIds);
+    this.tradeRoutes = new TradeRoutes(this.field, options.catalog.balance);
+    if (options.autoTrade ?? !options.stress) {
+      for (const ship of this.ships) if (ship.unit.trade_value > 0) this.tradeRoutes.start(ship);
+    }
     this.rng = createSeededRng(options.seed);
     const makePlayer = (): RuntimePlayer => ({
       sequence: 0, lastQueuedTick: -1, privateFixture: this.rng(), lastProbe: null,
       fleets: new Map(), groups: new Map(), nextFleet: 1,
+      nextPurchase: 1, trade: tradeUnits(options.catalog.balance.starting_trade),
+      deployments: [], deposits: [], lastPurchase: null,
     });
     this.players = { a: makePlayer(), b: makePlayer() };
   }
@@ -91,12 +110,21 @@ export class Match implements MatchEndpoint {
     if (slot) {
       for (const playerId of PLAYER_IDS) {
         const command = slot[playerId];
-        if (command && !this.validateOrder(playerId, command.payload)) this.applyOrder(playerId, command.payload);
+        if (command?.payload.type === 'purchase') this.purchase(playerId, command.sequence, command.payload.offerId);
+        else if (command && !this.validateOrder(playerId, command.payload)) this.applyOrder(playerId, command.payload);
       }
       this.pending.delete(this.tick);
     }
     stepShips(this.ships, this.field, 1 / this.tickRate);
     this.tick += 1;
+    for (const ship of this.ships) {
+      const deposit = this.tradeRoutes.step(ship, this.tick);
+      if (!deposit) continue;
+      const player = this.players[ship.owner];
+      player.trade += deposit;
+      player.deposits.push({ tick: this.tick, shipId: ship.id, amount: tradeAmount(deposit) });
+    }
+    this.deployReadyShips();
   }
 
   getProjection(playerId: PlayerId): PlayerProjection {
@@ -113,11 +141,15 @@ export class Match implements MatchEndpoint {
       fleets: [...player.fleets.values()].map(projectFleet),
       controlGroups: Object.fromEntries([...player.groups].map(([group, ids]) => [group, [...ids]])),
       activeCapacity: capacityUsed,
-      contractedCapacity: capacityUsed,
+      contractedCapacity: capacityUsed + this.pendingCapacity(player),
+      market: this.market.projection(),
+      deployments: player.deployments.map(deployment => ({ ...deployment })),
+      deposits: player.deposits.slice(-16).map(deposit => ({ ...deposit })),
+      lastPurchase: player.lastPurchase && { ...player.lastPurchase },
       tickRate: this.tickRate,
       own: {
         authority: balance.starting_authority,
-        trade: balance.starting_trade,
+        trade: tradeAmount(player.trade),
         capacity: balance.starting_capacity,
         nextSequence: player.sequence + 1,
         privateFixture: player.privateFixture,
@@ -135,6 +167,10 @@ export class Match implements MatchEndpoint {
     const player = this.players[playerId];
     if ('shipIds' in order && (new Set(order.shipIds).size !== order.shipIds.length ||
         order.shipIds.some(id => this.shipById.get(id)?.owner !== playerId))) return 'invalid-ships';
+    if (order.type === 'purchase') return this.purchaseRejection(playerId, order.offerId);
+    if (order.type === 'trade' && order.shipIds.some(id => this.shipById.get(id)!.unit.trade_value <= 0)) {
+      return 'not-trade-capable';
+    }
     if ('fleetId' in order && !player.fleets.has(order.fleetId)) return 'invalid-fleet';
     if (order.type === 'move-fleet' && !player.fleets.get(order.fleetId)!.ships.size) return 'invalid-ships';
     if ('target' in order && (
@@ -159,16 +195,30 @@ export class Match implements MatchEndpoint {
       }
     };
     const shipsFor = (ids: Iterable<string>) => [...ids].map(id => this.shipById.get(id)!);
+    const manualShips = (ids: Iterable<string>) => {
+      const ships = shipsFor(ids);
+      for (const ship of ships) this.tradeRoutes.stop(ship);
+      return ships;
+    };
     switch (order.type) {
+      case 'trade':
+        for (const ship of shipsFor(order.shipIds)) {
+          if (order.enabled) this.tradeRoutes.start(ship);
+          else if (ship.tradeRun) {
+            this.tradeRoutes.stop(ship);
+            ship.speed = 0;
+          }
+        }
+        break;
       case 'probe':
         player.lastProbe = this.rng();
         break;
       case 'move':
-        this.movement.order(shipsFor(order.shipIds), order.target, order.formation);
+        this.movement.order(manualShips(order.shipIds), order.target, order.formation);
         break;
       case 'move-fleet':
         fleet!.destination = order.target;
-        this.movement.order(shipsFor(fleet!.ships), order.target, fleet!.formation);
+        this.movement.order(manualShips(fleet!.ships), order.target, fleet!.formation);
         break;
       case 'create-fleet': {
         const id = `${playerId}-fleet-${player.nextFleet++}`;
@@ -182,15 +232,69 @@ export class Match implements MatchEndpoint {
         else for (const id of order.shipIds) fleet!.ships.delete(id);
         break;
       case 'formation':
-        this.movement.reform(shipsFor(order.shipIds), order.formation);
+        this.movement.reform(manualShips(order.shipIds), order.formation);
         break;
       case 'fleet-formation':
         fleet!.formation = order.formation;
-        this.movement.reform(shipsFor(fleet!.ships), order.formation);
+        this.movement.reform(manualShips(fleet!.ships), order.formation);
         break;
       case 'assign-group':
         player.groups.set(order.group, order.shipIds);
         break;
+    }
+  }
+
+  private pendingCapacity(player: RuntimePlayer) {
+    return player.deployments.reduce((total, item) => total + this.market.units.get(item.unitId)!.capacity_used, 0);
+  }
+
+  private purchaseRejection(playerId: PlayerId, offerId: string): PurchaseRejection | undefined {
+    if (offerId === 'command_relay') return 'construction-unavailable';
+    const unit = this.market.offeredUnit(offerId);
+    if (!unit) return 'offer-unavailable';
+    const player = this.players[playerId];
+    if (player.trade < tradeUnits(unit.trade_cost)) return 'insufficient-trade';
+    const active = this.ships.reduce((total, ship) => total + (ship.owner === playerId ? ship.capacity : 0), 0);
+    if (active + this.pendingCapacity(player) + unit.capacity_used > this.options.catalog.balance.starting_capacity) {
+      return 'insufficient-capacity';
+    }
+  }
+
+  private purchase(playerId: PlayerId, sequence: number, offerId: string) {
+    const player = this.players[playerId];
+    const rejection = this.purchaseRejection(playerId, offerId);
+    player.lastPurchase = { tick: this.tick + 1, sequence, offerId, result: rejection ?? 'purchased' };
+    if (rejection) return;
+
+    const unit = this.market.offeredUnit(offerId)!;
+    this.market.take(offerId);
+    player.trade -= tradeUnits(unit.trade_cost);
+    player.deployments.push({
+      shipId: `${playerId}-purchase-${player.nextPurchase++}`,
+      unitId: unit.id,
+      orderedTick: this.tick,
+      readyTick: this.tick + Math.ceil(unit.deploy_seconds * this.tickRate),
+    });
+  }
+
+  private deployReadyShips() {
+    for (const owner of PLAYER_IDS) {
+      const queue = this.players[owner].deployments;
+      if (!queue.length) continue;
+      const home = this.field.homeworlds.find(site => site.id === owner)!;
+      const direction = home.x < this.field.width / 2 ? 1 : -1;
+      const approach = { x: home.x + direction * 355, y: home.y };
+      for (let index = 0; index < queue.length;) {
+        const order = queue[index]!;
+        if (order.readyTick > this.tick) { index += 1; continue; }
+        const unit = this.market.units.get(order.unitId)!;
+        const ship = spawnShip(order.shipId, owner, unit, approach, this.field, this.ships);
+        if (!ship) { index += 1; continue; }
+        this.ships.push(ship);
+        this.shipById.set(ship.id, ship);
+        if (unit.trade_value > 0 && (this.options.autoTrade ?? !this.options.stress)) this.tradeRoutes.start(ship);
+        queue.splice(index, 1);
+      }
     }
   }
 
@@ -200,6 +304,8 @@ export class Match implements MatchEndpoint {
       seed: this.options.seed,
       tick: this.tick,
       stress: this.options.stress ?? false,
+      autoTrade: this.options.autoTrade ?? !this.options.stress,
+      marketUnitIds: this.options.marketUnitIds && [...this.options.marketUnitIds],
       commands: this.commandLog.map(({ acceptedAtTick, command }) => ({
         acceptedAtTick,
         command: commandSchema.parse(command),

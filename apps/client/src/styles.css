@@ -185,9 +185,8 @@ kbd { color: var(--muted); margin-left: 4px; }
 .trade-row ol, .neutral-offers { display: grid; gap: 4px; }
 .trade-row ol { grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; padding: 0; }
 .neutral-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.trade-row li, .neutral-offers span { display: grid; min-height: 37px; place-items: center; text-align: center; border-radius: 5px; }
+.trade-row li { display: grid; min-height: 37px; place-items: center; text-align: center; border-radius: 5px; }
 .trade-row li { background: #0d1727; color: #6886a0; border: 1px dashed #3a506a; }
-.neutral-offers span { color: #adbed0; font-size: 12px; padding: 2px; border: 1px solid #36465b; }
 
 @media (max-width: 580px) {
   .frontier { --hud-inset: 8px; --hud-top: 72px; --map-width: clamp(68px, 24dvh, 114px); }
@@ -207,11 +206,85 @@ kbd { color: var(--muted); margin-left: 4px; }
   .trade-row { grid-template-columns: auto minmax(0, 5fr) minmax(0, 3fr); gap: 4px; padding-inline: 5px; }
   .trade-row h2 { font-size: 11px; }
   .market-state { display: none; }
-  .neutral-offers span { font-size: 10px; }
 }
 
 @media (pointer: coarse) {
   .frontier { --icon-size: 44px; }
   .hud-icon svg { width: 20px; height: 20px; }
   .command-section button, .command-section select, .command-section input:not([type="checkbox"]) { min-height: 44px; }
+}
+
+.trade-row { position: relative; z-index: 3; }
+.trade-row li { padding: 0; min-width: 0; }
+.trade-row li:has(.market-card) { border: 0; }
+.market-card {
+  --faction: #93b2c9;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: baseline;
+  gap: 1px 3px;
+  padding: 4px 5px;
+  text-align: left;
+  color: #e2effa;
+  white-space: normal;
+  border-top: 2px solid var(--faction);
+}
+.market-card[data-faction="Trade Federation"] { --faction: #64caff; }
+.market-card[data-faction="Blob"] { --faction: #7fd88b; }
+.market-card[data-faction="Machine Cult"] { --faction: #ff8a92; }
+.market-card[data-faction="Star Empire"] { --faction: #ffd183; }
+.market-card[aria-expanded="true"] { outline: 1px solid var(--faction); background: #203653; }
+.trade-row .market-card span { display: block; min-height: 0; padding: 0; border: 0; text-align: left; }
+.trade-row .market-card .market-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.market-meta { grid-column: 1 / -1; font-size: 9px; color: var(--muted); }
+.market-cost { color: var(--faction); font-size: 10px; }
+.market-inspector {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(345px, calc(100% - 14px));
+  max-height: min(330px, 60dvh);
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #3a5870;
+  border-radius: 9px;
+  background: #101a2bf5;
+  box-shadow: 0 5px 22px #0007;
+  font-size: 12px;
+}
+.market-inspector header, .market-buy { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.market-close { min-height: 34px; font-size: 18px; }
+.market-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; font-variant-numeric: tabular-nums; }
+.market-stats dt { color: var(--muted); font-size: 10px; }
+.market-stats dd { font-weight: 700; }
+.deployment-queue { width: min(225px, 100%); padding: 6px; border: 1px solid #2b4057; border-radius: 6px; background: #101a2be6; font-size: 11px; }
+.deployment-queue div { display: grid; grid-template-columns: 1fr auto; gap: 2px 5px; margin-top: 5px; }
+.deployment-queue progress { grid-column: 1 / -1; width: 100%; height: 7px; accent-color: var(--accent); }
+.field-readout .deposit-notice { color: var(--accent); }
+@media (max-width: 580px) {
+  .trade-row { grid-template-columns: minmax(0, 5fr) minmax(0, 2fr); }
+  .market-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .market-card { height: 63px; padding: 2px; gap: 1px; }
+  .trade-row .market-card .market-name, .market-cost { font-size: 9px; }
+  .trade-row .market-meta { font-size: 7px; line-height: 1.1; }
+}
+@media (pointer: coarse) {
+  .market-close, .market-buy button { min-height: 44px; }
 }

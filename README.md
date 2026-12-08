@@ -1,7 +1,7 @@
-# Star Realms RTS | Milestone 01
-Private fan prototype. Milestone 01 adds the interactive Frontier battlefield, movement, formations, and a first touch control scheme. The local demo and authoritative Colyseus room use the same simulation.
+# Star Realms RTS | Milestone 02
+Private fan prototype. Milestone 02 adds automated Scout trade routes, a shared finite Trade Row, and ship deployment to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
 
-Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_00.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
+Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_02.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
 
 The standalone balance JSON is canonical for runtime configuration; the embedded copy in the legacy unit database is archival and must not be loaded independently. The map JSON is an initial test layout, not a finalized art asset.
 
@@ -28,6 +28,14 @@ Open `http://localhost:5173` to play the local battlefield. The Colyseus server 
 | Camera shortcuts | Home or **Homeworld** returns to your starting fleet. Click the minimap to pan there. **Hide HUD** enters cinematic mode. **Exit cinematic** or Esc restores the interface. | Tap **Homeworld**, the minimap, or the cinematic buttons |
 
 The upper-left toolbar opens the **Fleet commands**, **Fleet formations**, **Camera controls**, and **Settings** panels. In Vite development mode, open **Settings** and enable **Show both sides (local dev)** to inspect both fleets. Add `?stress=1` to start with 200 ships and automatically order both sides to move after two simulation seconds. The development display reports rendered FPS, configured tick rate, visible entity count and the longest simulation step. The production client omits these controls, and the room sends only the addressed player's ships.
+
+## Economy playtest
+
+Eight Scouts automatically fly to the safe moon and back. Each completed Scout route deposits 0.25 Trade. The initial eight returns yield 2 Trade in about 27 simulated seconds. Select a Scout and open **Fleet commands** to inspect its route, cargo, and earnings. A movement order takes over from auto trade. Use **Resume auto trade** to restart the route.
+
+Select a card in the **Trade Row** to inspect its stats and buy it when affordable. Five shared offers draw from a seeded, finite prototype deck. Explorer costs 2 Trade and can be bought repeatedly. Purchased ships reserve contracted capacity as soon as the order succeeds. The floating queue shows progress until launch, when active capacity increases. The Command Relay card shows its future +10 capacity benefit and is disabled pending construction.
+
+See [Milestone 02 economy rules](docs/MILESTONE_02.md) for the prototype deck, tie ordering, and deployment assumptions.
 
 ## Checks
 

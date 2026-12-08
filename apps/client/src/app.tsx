@@ -8,6 +8,7 @@ import type { ZoomLevel } from './camera';
 import type { FieldActions, TouchMode } from './controls';
 import { HudTools } from './hud';
 import type { PanelId } from './hud';
+import { TradeRow } from './market';
 import { BattlefieldSession } from './session';
 
 const FrontierScene = lazy(() => import('./scene'));
@@ -94,10 +95,14 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
 
   function setZoom(level: ZoomLevel) { camera.setPreset(level); }
   const activeFormation = activeFleet?.formation ?? formation;
-  const counts = selectedShips.reduce((total, ship) => ({
-    scouts: total.scouts + Number(ship.unitId === 'scout'),
-    vipers: total.vipers + Number(ship.unitId === 'viper'),
-  }), { scouts: 0, vipers: 0 });
+  const units = useMemo(() => new Map(catalog.units.map(unit => [unit.id, unit])), [catalog]);
+  const counts = new Map<string, number>();
+  for (const ship of selectedShips) counts.set(ship.unitId, (counts.get(ship.unitId) ?? 0) + 1);
+  const tradeSelection = selectedShips.filter(ship => (units.get(ship.unitId)?.trade_value ?? 0) > 0);
+  const inspected = selectedShips.length === 1 ? selectedShips[0] : undefined;
+  const lastDeposit = view.deposits.at(-1);
+  const deposited = lastDeposit && view.tick - lastDeposit.tick < view.tickRate * 2
+    ? view.deposits.filter(deposit => deposit.tick === lastDeposit.tick).reduce((sum, deposit) => sum + deposit.amount, 0) : 0;
 
   return (
     <main className="shell">
@@ -109,7 +114,7 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
               <header className="field-top">
                 <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><h1>Star Realms <span>RTS</span></h1></div>
                 <dl className="resources" aria-label="Match resources">
-                  <div><dt>Trade</dt><dd>{view.own.trade}</dd></div>
+                  <div><dt>Trade</dt><dd data-testid="trade-balance">{view.own.trade}</dd></div>
                   <div><dt>Authority</dt><dd>{view.own.authority}</dd></div>
                   <div><dt>Active capacity</dt><dd>{view.activeCapacity} / {view.own.capacity}</dd></div>
                   <div><dt>Contracted capacity</dt><dd>{view.contractedCapacity} / {view.own.capacity}</dd></div>
@@ -123,7 +128,7 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                       <h3>{activeFleet?.name ?? 'Selection'}</h3>
                       <p className="muted">
                         {selectedShips.length
-                          ? `${counts.scouts} Scout${counts.scouts === 1 ? '' : 's'} · ${counts.vipers} Viper${counts.vipers === 1 ? '' : 's'}`
+                          ? [...counts].map(([id, count]) => `${count} ${units.get(id)?.name ?? id}${count === 1 ? '' : 's'}`).join(' · ')
                           : 'Select ships on the battlefield.'}
                       </p>
                       {selectedShips[0] && (
@@ -132,10 +137,27 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                           <span>{selectedShips.some(ship => ship.moving) ? 'Underway' : 'Holding'}</span>
                         </p>
                       )}
+                      {inspected && tradeSelection.length === 1 && (
+                        <p className="muted" aria-label="Ship trade details">
+                          {inspected.activity === 'outbound' ? 'Outbound to the safe moon' : inspected.activity === 'loading' ? 'Loading at the safe moon' :
+                            inspected.activity === 'returning' ? 'Returning home' : 'Manual control'}
+                          {' · '}{inspected.cargo} onboard · {(units.get(inspected.unitId)?.trade_value ?? 0) * catalog.balance.ship_trade_multiplier * catalog.balance.route_yield_multipliers.moon} Trade per return
+                        </p>
+                      )}
                       <div className="button-pair">
                         <button onClick={() => select(view.ships.map(ship => ship.id), false)}>Select all</button>
                         <button disabled={!selectedShips.length} onClick={() => select([], false)}>Clear</button>
                       </div>
+                      {tradeSelection.length > 0 && (
+                        <div className="button-pair">
+                          {[true, false].map(enabled => (
+                            <button key={String(enabled)} onClick={() => {
+                              setNotice('');
+                              session.enqueue({ type: 'trade', shipIds: tradeSelection.map(ship => ship.id), enabled });
+                            }}>{enabled ? 'Resume auto trade' : 'Pause auto trade'}</button>
+                          ))}
+                        </div>
+                      )}
                     </section>
                     <section className="command-section" aria-label="Touch commands">
                       <h3>Battlefield input</h3>
@@ -239,6 +261,24 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                 )}
               </HudTools>
               <div className="field-readout">
+                {deposited > 0 && <p className="deposit-notice" aria-live="polite">+{deposited} Trade deposited</p>}
+                {view.deployments.length > 0 && (
+                  <section className="deployment-queue" aria-label="Deployment queue">
+                    <h3>Deployment queue</h3>
+                    {view.deployments.slice(0, 3).map(order => {
+                      const name = units.get(order.unitId)?.name ?? order.unitId;
+                      const duration = Math.max(1, order.readyTick - order.orderedTick);
+                      const seconds = Math.ceil(Math.max(0, order.readyTick - view.tick) / view.tickRate);
+                      return (
+                        <div key={order.shipId}>
+                          <span>{name}</span> <span>{seconds ? `${seconds}s` : 'Waiting for a berth'}</span>
+                          <progress aria-label={`${name} deployment`} max={duration} value={Math.min(duration, view.tick - order.orderedTick)} />
+                        </div>
+                      );
+                    })}
+                    {view.deployments.length > 3 && <p>+{view.deployments.length - 3} more</p>}
+                  </section>
+                )}
                 <p className="selection-readout"><strong data-testid="selected-count">{selectedShips.length}</strong> selected</p>
                 {touchMode !== 'pan' && <p>{touchMode === 'move' ? 'Tap a destination' : 'Tap ships to toggle selection'}</p>}
                 {(notice || session.status) && <p role="status">{notice || session.status}</p>}
@@ -247,13 +287,10 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
           )}
         </FrontierScene>
       </Suspense>
-      {!cinematic && (
-        <section className="trade-row" aria-label="Trade Row">
-          <div><h2>Trade Row</h2><p className="muted market-state">Market offline</p></div>
-          <ol>{Array.from({ length: catalog.balance.trade_row_slots }, (_, index) => <li key={index} aria-label={`Empty market slot ${index + 1}`}><span aria-hidden="true">◈</span></li>)}</ol>
-          <div className="neutral-offers"><span>Explorer</span><span>Command Relay</span></div>
-        </section>
-      )}
+      {!cinematic && <TradeRow view={view} catalog={catalog} buy={offerId => {
+        setNotice('');
+        session.enqueue({ type: 'purchase', offerId });
+      }} />}
     </main>
   );
 }

@@ -28,7 +28,7 @@ function nextMessage<T>(room: Room, type: string): Promise<T> {
   });
 }
 
-it('runs the same probe and movement headlessly and over Colyseus while isolating each player view', async () => {
+it('runs the same movement and economy over Colyseus while isolating each player view', async () => {
   const server = createFoundationServer(ManualFoundationRoom);
   const connections: Room[] = [];
   try {
@@ -128,6 +128,67 @@ it('runs the same probe and movement headlessly and over Colyseus while isolatin
     expect(await formedA).toEqual(local.getProjection('a'));
     expect(await formedB).toEqual(local.getProjection('b'));
     expect(local.getProjection('a').ships.filter(ship => scouts.includes(ship.id) && ship.moving)).toHaveLength(scouts.length);
+
+    const beforeTrade = local.getProjection('a');
+    const resume: Command = {
+      ...move, tick: beforeTrade.tick, sequence: beforeTrade.own.nextSequence,
+      payload: { type: 'trade', enabled: true, shipIds: beforeTrade.ships.filter(ship => ship.unitId === 'scout').map(ship => ship.id) },
+    };
+    const resumed = nextMessage<CommandResult>(joinedA, COMMAND_RESULT_MESSAGE);
+    joinedA.send(COMMAND_MESSAGE, resume);
+    expect(local.submit('a', resume)).toEqual({ accepted: true });
+    expect(await resumed).toEqual({ accepted: true });
+
+    // Advance the actual room and local adapter through an earned Trade cycle,
+    // then send simultaneous purchases through both WebSocket connections.
+    const waitForTick = (connection: Room, tick: number) => new Promise<PlayerProjection>(resolve => {
+      const unsubscribe = connection.onMessage<PlayerProjection>(PROJECTION_MESSAGE, view => {
+        if (view.tick === tick) { unsubscribe(); resolve(view); }
+      });
+    });
+    const earnedA = waitForTick(joinedA, 650);
+    const earnedB = waitForTick(joinedB, 650);
+    for (let tick = local.getProjection('a').tick; tick < 650; tick += 1) { room.step(); local.step(); }
+    const fundedA = await earnedA;
+    const fundedB = await earnedB;
+    expect(fundedA).toEqual(local.getProjection('a'));
+    expect(fundedB).toEqual(local.getProjection('b'));
+    const offer = fundedA.market.slots.find(card => card?.unitId === 'imperial_fighter' ||
+      card?.unitId === 'trade_bot' || card?.unitId === 'blob_fighter')!;
+    expect(offer).toBeTruthy();
+    for (const [connection, view] of [[joinedB, fundedB], [joinedA, fundedA]] as const) {
+      const order: Command = {
+        playerId: view.playerId, matchId: view.matchId, tick: view.tick, sequence: view.own.nextSequence,
+        payload: { type: 'purchase', offerId: offer.id },
+      };
+      const accepted = nextMessage<CommandResult>(connection, COMMAND_RESULT_MESSAGE);
+      connection.send(COMMAND_MESSAGE, order);
+      expect(local.submit(view.playerId, order)).toEqual({ accepted: true });
+      expect(await accepted).toEqual({ accepted: true });
+    }
+    const settledA = nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
+    const settledB = nextMessage<PlayerProjection>(joinedB, PROJECTION_MESSAGE);
+    room.step();
+    local.step();
+    const winner = await settledA;
+    const runnerUp = await settledB;
+    expect(winner).toEqual(local.getProjection('a'));
+    expect(runnerUp).toEqual(local.getProjection('b'));
+    expect(winner.market).toEqual(runnerUp.market);
+    expect(winner.lastPurchase?.result).toBe('purchased');
+    expect(runnerUp.lastPurchase?.result).toBe('offer-unavailable');
+    expect(runnerUp.own.trade).toBe(fundedB.own.trade);
+    expect(runnerUp.deployments).toEqual([]);
+    expect(runnerUp.deposits.every(deposit => deposit.shipId.startsWith('b-'))).toBe(true);
+
+    const deployment = winner.deployments[0]!;
+    const deployedA = waitForTick(joinedA, deployment.readyTick);
+    const afterDeploymentB = waitForTick(joinedB, deployment.readyTick);
+    for (let tick = winner.tick; tick < deployment.readyTick; tick += 1) { room.step(); local.step(); }
+    const finalA = await deployedA;
+    expect(finalA).toEqual(local.getProjection('a'));
+    expect(finalA.ships.some(ship => ship.id === deployment.shipId)).toBe(true);
+    expect((await afterDeploymentB).ships.some(ship => ship.id === deployment.shipId)).toBe(false);
 
     await joinedA.leave();
     connections.shift();
