@@ -3,7 +3,6 @@ import { clamp, distance } from './battlefield';
 import type { Battlefield } from './battlefield';
 import { formationSlots } from './formations';
 import { clearSegment, findRoute } from './navigation';
-import { stepShips } from './ships';
 import type { Ship } from './ships';
 
 export interface Fleet {
@@ -22,22 +21,9 @@ export function projectFleet(fleet: Fleet): FleetProjection {
   };
 }
 
-interface Member {
-  readonly ship: Ship;
-  readonly offset: Point;
-}
-
-interface Leg {
-  readonly from: Point;
-  readonly to: Point;
-}
-
-interface Travel {
-  members: Member[];
-  readonly destination: Point | null;
-  readonly speed: number;
-  readonly legs: Leg[];
-  activeLeg: Leg | undefined;
+interface Destination {
+  readonly anchor: Point;
+  readonly heading: number;
 }
 
 function offsetPoint(anchor: Point, offset: Point): Point {
@@ -49,23 +35,8 @@ function fleetCenter(ships: readonly Ship[]) {
   return { x: sum.x / ships.length, y: sum.y / ships.length };
 }
 
-function clearLeg(leg: Leg, members: readonly Member[], field: Battlefield) {
-  return members.every(({ ship, offset }) =>
-    clearSegment(offsetPoint(leg.from, offset), offsetPoint(leg.to, offset), field.obstacles, ship.radius + 3));
-}
-
-function routeLegs(from: Point, to: Point, members: readonly Member[], field: Battlefield): Leg[] {
-  if (clearLeg({ from, to }, members, field)) return [{ from, to }];
-  const radius = Math.max(...members.map(({ ship, offset }) => Math.hypot(offset.x, offset.y) + ship.radius));
-  const route = findRoute(from, to, field, field.obstacles, radius);
-  const endpoint = route.at(-1);
-  if (!endpoint || distance(endpoint, to) > 0.01) return [];
-  const legs = route.map((point, index) => ({ from: index ? route[index - 1]! : from, to: point }));
-  return legs.every(leg => clearLeg(leg, members, field)) ? legs : [];
-}
-
-function formationLayout(
-  ships: readonly Ship[], center: Point, angle: number, formation: Formation, field: Battlefield,
+function formationTargets(
+  ships: readonly Ship[], target: Point, angle: number, formation: Formation, field: Battlefield,
 ) {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
@@ -87,111 +58,87 @@ function formationLayout(
     y: clamp(point.y, margin - minY * scale, field.height - margin - maxY * scale),
   });
 
-  function safeAnchor(target: Point): Point {
-    const requested = constrain(target);
-    if (clearLeg({ from: requested, to: requested }, members, field)) return requested;
-    for (let ring = 1; ring <= 9; ring += 1) {
+  const fits = (anchor: Point) => members.every(({ ship, offset }) => {
+    const point = offsetPoint(anchor, offset);
+    return clearSegment(point, point, field.obstacles, ship.radius + 3);
+  });
+  const requested = constrain(target);
+  let anchor = requested;
+  if (!fits(anchor)) {
+    search: for (let ring = 1; ring <= 9; ring += 1) {
       for (let index = 0; index < 12; index += 1) {
         const bearing = angle + index * Math.PI / 6;
-        const possible = constrain({
-          x: requested.x + Math.cos(bearing) * ring * 44, y: requested.y + Math.sin(bearing) * ring * 44,
+        const candidate = constrain({
+          x: requested.x + Math.cos(bearing) * ring * 44,
+          y: requested.y + Math.sin(bearing) * ring * 44,
         });
-        if (clearLeg({ from: possible, to: possible }, members, field)) return possible;
+        if (fits(candidate)) {
+          anchor = candidate;
+          break search;
+        }
       }
     }
-    return requested;
   }
-
-  return { members, assembly: safeAnchor(center), safeAnchor };
+  return members.map(({ ship, offset }) => ({ ship, target: offsetPoint(anchor, offset) }));
 }
 
 export class FleetMovement {
-  private travels: Travel[] = [];
+  private readonly destinations = new Map<Ship, Destination>();
 
-  constructor(private readonly field: Battlefield, private readonly ships: readonly Ship[]) {}
+  constructor(private readonly field: Battlefield) {}
 
   reform(ships: readonly Ship[], formation: Formation) {
-    if (ships.length < 2) return;
-    const selection = new Set(ships);
-    const current = this.travels.find(travel =>
-      travel.members.length === selection.size && travel.members.every(member => selection.has(member.ship)));
-    this.order(ships, current?.destination ?? null, formation);
+    // A selection may contain ships from different movement orders. Each
+    // moving group keeps its own destination, even when only a subset is selected.
+    const active = new Set(ships.filter(ship => ship.route.length).map(ship => this.destinations.get(ship)));
+    const groups = new Map<Destination | undefined, Ship[]>();
+    for (const ship of ships) {
+      const order = this.destinations.get(ship);
+      const key = active.has(order) ? order : undefined;
+      const group = groups.get(key) ?? [];
+      group.push(ship);
+      groups.set(key, group);
+    }
+
+    for (const [destination, group] of groups) {
+      if (group.length < 2) continue;
+      const first = group[0]!;
+      const heading = destination?.heading ?? first.formationHeading ?? first.heading;
+      const anchor = destination?.anchor ?? fleetCenter(group);
+      for (const { ship, target } of formationTargets(group, anchor, heading, formation, this.field)) {
+        if (!destination) this.destinations.delete(ship);
+        ship.formationHeading = heading;
+        // Keep intermediate obstacle waypoints on a formation change. The ship
+        // can keep flying its existing approach while the arrival slot changes.
+        this.routeShip(ship, target, destination ? ship.route.slice(0, -1) : []);
+      }
+    }
   }
 
-  order(ships: readonly Ship[], destination: Point | null, formation: Formation) {
-    if (!ships.length) return;
-    const reassigned = new Set(ships);
-    for (const travel of this.travels) {
-      travel.members = travel.members.filter(member => !reassigned.has(member.ship));
-    }
-    this.travels = this.travels.filter(travel => travel.members.length > 0);
-
-    if (ships.length === 1) {
-      const ship = ships[0]!;
-      ship.inFormationMotion = false;
-      ship.formationHeading = null;
-      ship.speedLimit = ship.maxSpeed;
-      this.routeShip(ship, destination ?? ship.position);
-      return;
-    }
+  order(ships: readonly Ship[], anchor: Point, formation: Formation) {
+    const first = ships[0];
+    if (!first) return;
 
     const center = fleetCenter(ships);
-    const first = ships[0]!;
-    const angle = destination && distance(center, destination) >= 1
-      ? Math.atan2(destination.y - center.y, destination.x - center.x)
+    const heading = distance(center, anchor) >= 1
+      ? Math.atan2(anchor.y - center.y, anchor.x - center.x)
       : first.formationHeading ?? first.heading;
-    const { members, assembly, safeAnchor } = formationLayout(ships, center, angle, formation, this.field);
-    const target = destination ? safeAnchor(destination) : assembly;
-    const legs = destination ? routeLegs(assembly, target, members, this.field) : [];
-    const speed = Math.min(...ships.map(ship => ship.maxSpeed));
-    for (const { ship, offset } of members) {
-      ship.inFormationMotion = true;
-      ship.formationHeading = angle;
-      ship.speedLimit = speed;
-      // If the whole footprint cannot fit through, ships take individual paths
-      // and assemble into their reserved slots at the destination.
-      this.routeShip(ship, offsetPoint(legs.length ? assembly : target, offset));
+    const destination = { anchor, heading };
+    const targets = ships.length === 1
+      ? [{ ship: first, target: anchor }]
+      : formationTargets(ships, anchor, heading, formation, this.field);
+    for (const { ship, target } of targets) {
+      this.destinations.set(ship, destination);
+      ship.formationHeading = ships.length === 1 ? null : heading;
+      this.routeShip(ship, target, []);
     }
-    this.travels.push({ members, destination, speed, legs, activeLeg: undefined });
   }
 
-  step(dt: number) {
-    for (const travel of this.travels) {
-      const leg = travel.activeLeg;
-      if (!leg) continue;
-      const length = distance(leg.from, leg.to);
-      if (length < 0.01) continue;
-      const dx = (leg.to.x - leg.from.x) / length;
-      const dy = (leg.to.y - leg.from.y) / length;
-      const progress = travel.members.map(({ ship, offset }) =>
-        (ship.position.x - leg.from.x - offset.x) * dx + (ship.position.y - leg.from.y - offset.y) * dy);
-      const tail = Math.min(...progress);
-      for (const [index, { ship }] of travel.members.entries()) {
-        // Allow a little room for turning and soft avoidance, then let stragglers catch up.
-        ship.speedLimit = travel.speed * clamp((28 - (progress[index]! - tail)) / 18, 0, 1);
-      }
-    }
-
-    stepShips(this.ships, this.field, dt);
-
-    this.travels = this.travels.filter(travel => {
-      if (travel.members.some(({ ship }) => ship.route.length)) return true;
-      const next = travel.legs.shift();
-      travel.activeLeg = next;
-      for (const { ship, offset } of travel.members) {
-        ship.inFormationMotion = next !== undefined;
-        if (next) {
-          ship.speedLimit = travel.speed;
-          this.routeShip(ship, offsetPoint(next.to, offset));
-        }
-      }
-      return next !== undefined;
-    });
-  }
-
-  private routeShip(ship: Ship, target: Point) {
-    ship.route = distance(ship.position, target) < 0.06
-      ? [] : findRoute(ship.position, target, this.field, this.field.obstacles, ship.radius);
+  private routeShip(ship: Ship, target: Point, approach: Point[]) {
+    const start = approach.at(-1) ?? ship.position;
+    const approachTail = distance(start, target) < 0.06
+      ? [] : findRoute(start, target, this.field, this.field.obstacles, ship.radius);
+    ship.route = [...approach, ...approachTail];
     if (!ship.route.length) ship.speed = 0;
   }
 }

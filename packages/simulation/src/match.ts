@@ -5,7 +5,7 @@ import { getBattlefield } from './battlefield';
 import type { Battlefield } from './battlefield';
 import { FleetMovement, projectFleet } from './fleets';
 import type { Fleet } from './fleets';
-import { projectShip, spawnShips } from './ships';
+import { projectShip, spawnShips, stepShips } from './ships';
 import type { Ship } from './ships';
 import { createSeededRng } from './rng';
 
@@ -49,7 +49,7 @@ export class Match implements MatchEndpoint {
     this.tickRate = options.catalog.balance.simulation_hz;
     this.field = getBattlefield(options.catalog.map);
     this.ships = spawnShips(options.catalog, this.field, options.stress ?? false);
-    this.movement = new FleetMovement(this.field, this.ships);
+    this.movement = new FleetMovement(this.field);
     this.shipById = new Map(this.ships.map(ship => [ship.id, ship]));
     this.rng = createSeededRng(options.seed);
     const makePlayer = (): RuntimePlayer => ({
@@ -95,7 +95,7 @@ export class Match implements MatchEndpoint {
       }
       this.pending.delete(this.tick);
     }
-    this.movement.step(1 / this.tickRate);
+    stepShips(this.ships, this.field, 1 / this.tickRate);
     this.tick += 1;
   }
 

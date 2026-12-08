@@ -17,9 +17,7 @@ export interface Ship {
   position: Point;
   heading: number;
   speed: number;
-  speedLimit: number;
   route: Point[];
-  inFormationMotion: boolean;
   formationHeading: number | null;
 }
 
@@ -54,9 +52,7 @@ export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean
         position,
         heading: direction > 0 ? 0 : Math.PI,
         speed: 0,
-        speedLimit: unit.speed_relative,
         route: [],
-        inFormationMotion: false,
         formationHeading: null,
       });
     }
@@ -84,7 +80,7 @@ function spawnPosition(desired: Point, field: Battlefield, radius: number, occup
 export function projectShip(ship: Ship): ShipProjection {
   return {
     id: ship.id, owner: ship.owner, unitId: ship.unitId, radius: ship.radius,
-    ...ship.position, heading: ship.heading, speed: ship.speed, moving: ship.route.length > 0 || ship.inFormationMotion,
+    ...ship.position, heading: ship.heading, speed: ship.speed, moving: ship.route.length > 0,
   };
 }
 
@@ -122,7 +118,7 @@ export function stepShips(ships: readonly Ship[], field: Battlefield, dt: number
     const angle = turnDelta(ship.heading, headingToPoint);
     ship.heading = turnDelta(0, ship.heading + clamp(angle, -ship.turnRate * dt, ship.turnRate * dt));
     const brake = ship.acceleration * 1.35;
-    const targetSpeed = Math.min(ship.speedLimit, Math.sqrt(2 * brake * remaining)) * Math.max(0, Math.cos(angle)) ** 2;
+    const targetSpeed = Math.min(ship.maxSpeed, Math.sqrt(2 * brake * remaining)) * Math.max(0, Math.cos(angle)) ** 2;
     ship.speed += clamp(targetSpeed - ship.speed, -brake * dt, ship.acceleration * dt);
     const travel = ship.speed * dt;
     if (travel >= remaining && Math.abs(angle) < 0.25 && clearSegment(from, waypoint, field.obstacles, ship.radius)) {

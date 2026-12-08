@@ -17,4 +17,4 @@ Start with every panel collapsed. Each panel opens directly to the right of its 
 
 Cinematic mode hides the toolbar, panels, resources, minimap, and Trade Row. Keep the explicit exit button and Escape shortcut.
 
-Applying a formation issues an order immediately, including when selected ships are stationary or the pattern is already highlighted. Ships assemble before moving together and regroup as clearance allows. The battlefield handles wheel input and browser-reported trackpad pinch as camera input while the pointer is over it. Ordinary scrolling within HUD panels continues to scroll those panels.
+Applying a formation issues an order immediately, including when selected ships are stationary or the pattern is already highlighted. Stationary ships move into the chosen pattern immediately. During travel the pattern sets arrival slots around the current destination. New destinations replace existing movement and reformation orders. The battlefield handles wheel input and browser-reported trackpad pinch as camera input while the pointer is over it. Ordinary scrolling within HUD panels continues to scroll those panels.

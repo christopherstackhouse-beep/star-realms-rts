@@ -92,7 +92,7 @@ it('runs the same probe and movement headlessly and over Colyseus while isolatin
     const beforeMove = local.getProjection('a');
     const move: Command = {
       playerId: 'a', matchId: joinedA.roomId, sequence: beforeMove.own.nextSequence, tick: beforeMove.tick,
-      payload: { type: 'move', target: { x: 1510, y: 1886 }, shipIds: ['a-scout-1'], formation: 'balanced' },
+      payload: { type: 'move', target: { x: 1510, y: 1886 }, shipIds: ['a-scout-1', 'a-scout-5', 'a-viper-1'], formation: 'balanced' },
     };
     const rejected = nextMessage<CommandResult>(joinedB, COMMAND_RESULT_MESSAGE);
     joinedB.send(COMMAND_MESSAGE, { ...move, playerId: 'b', sequence: 1 });
