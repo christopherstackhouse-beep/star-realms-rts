@@ -1,5 +1,5 @@
 import { PLAYER_IDS } from '@star-realms/protocol';
-import type { PlayerId, Point, ShipProjection } from '@star-realms/protocol';
+import type { PlayerId, Point, ShipProjection, Stance, TargetPriority } from '@star-realms/protocol';
 import { clamp, clampPoint, distance, turnDelta } from './battlefield';
 import type { Battlefield } from './battlefield';
 import type { Catalog } from './catalog';
@@ -13,6 +13,23 @@ export interface TradeRun {
   readonly target: Point;
   readonly readyTick: number;
   readonly cargo: number;
+}
+
+export interface ShipCombat {
+  hull: number;
+  disabledAt: number | null;
+  stance: Stance;
+  priority: TargetPriority;
+  mission: 'defend' | 'move' | 'attack-move' | 'escort' | 'retreat' | 'hold';
+  anchor: Point;
+  escortId: string | null;
+  designated: { id: string; origin: Point } | null;
+  targetId: string | null;
+  resumeRoute: Point[] | null;
+  nextShot: number;
+  nextRoute: number;
+  safeSince: number | null;
+  evading: boolean;
 }
 
 export interface Ship {
@@ -31,6 +48,7 @@ export interface Ship {
   route: Point[];
   formationHeading: number | null;
   tradeRun: TradeRun | null;
+  readonly combat: ShipCombat;
 }
 
 export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean) {
@@ -74,6 +92,11 @@ export function spawnShip(
     turnRate: unit.ship_class === 'Fighter' ? 2.7 : 2.05,
     heading: home.x < field.width / 2 ? 0 : Math.PI,
     speed: 0, route: [], formationHeading: null, tradeRun: null,
+    combat: {
+      hull: unit.hull, disabledAt: null, stance: 'defensive', priority: 'balanced', mission: 'defend',
+      anchor: position, escortId: null, designated: null, targetId: null, resumeRoute: null,
+      nextShot: 0, nextRoute: 0, safeSince: null, evading: false,
+    },
   };
 }
 
@@ -97,8 +120,10 @@ export function projectShip(ship: Ship): ShipProjection {
   return {
     id: ship.id, owner: ship.owner, unitId: ship.unit.id, radius: ship.radius,
     model: ship.unit.ship_class === 'Utility' ? 'scout' : 'viper',
-    activity: ship.tradeRun?.phase ?? (ship.route.length ? 'moving' : 'idle'),
+    activity: ship.combat.evading ? 'evading' : ship.tradeRun?.phase ?? (ship.route.length ? 'moving' : 'idle'),
     cargo: tradeAmount(ship.tradeRun?.cargo ?? 0),
+    faction: ship.unit.faction, hull: ship.combat.hull, maxHull: ship.unit.hull,
+    stance: ship.combat.stance, priority: ship.combat.priority, engagement: ship.combat.targetId !== null,
     ...ship.position, heading: ship.heading, speed: ship.speed, moving: ship.route.length > 0,
   };
 }
@@ -114,6 +139,7 @@ export function stepShips(ships: readonly Ship[], field: Battlefield, dt: number
   // Index positions before stepping so every ship sees the same previous tick.
   const grid = new Map<string, { ship: Ship; point: Point }[]>();
   for (const ship of ships) {
+    if (ship.combat.disabledAt !== null) continue;
     const point = ship.position;
     const key = cellKey(Math.floor(point.x / CELL_SIZE), Math.floor(point.y / CELL_SIZE));
     const cell = grid.get(key) ?? [];

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Point, ShipProjection } from '@star-realms/protocol';
 import type { Battlefield } from '@star-realms/simulation';
 import type { BattlefieldCamera } from './camera';
+import { drawCombatEffects } from './combat-effects';
 import { bindFieldControls } from './controls';
 import type { FieldActions } from './controls';
 import { createFallbackRenderer, drawMinimap } from './render-2d';
@@ -32,6 +33,7 @@ interface SceneProps {
 
 export default function FrontierScene({ field, camera, session, actions, reduced, cinematic, leaveCinematic, children }: SceneProps) {
   const surface = useRef<HTMLCanvasElement>(null);
+  const effectsLayer = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLElement>(null);
   const selection = useRef<HTMLDivElement>(null);
@@ -53,6 +55,8 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     const host = stage.current;
     const box = selection.current;
     const miniature = minimap.current;
+    const effectsCanvas = effectsLayer.current;
+    const effectsContext = effectsCanvas?.getContext('2d');
     if (!canvas || !alternate || !host || !box || !miniature) return;
 
     let paint: ReturnType<typeof createBattlefieldRenderer> | ReturnType<typeof createFallbackRenderer>;
@@ -70,7 +74,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     ];
     const labelElements = [...(labels.current?.children ?? [])] as HTMLElement[];
     let rendered: readonly ShipProjection[] = session.ships;
-    const controls = bindFieldControls(canvas, host, box, camera, session, () => currentActions.current, () => rendered);
+    const controls = bindFieldControls(canvas, host, box, camera, session, () => currentActions.current, () => rendered, field.homeworlds);
     let width = 0;
     let height = 0;
     const resize = () => {
@@ -79,6 +83,12 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       if (!width || !height) return;
       camera.resize(width, height);
       paint.resize(width, height);
+      if (effectsCanvas && effectsContext) {
+        const ratio = reduced ? 1 : Math.min(2, window.devicePixelRatio);
+        effectsCanvas.width = Math.round(width * ratio);
+        effectsCanvas.height = Math.round(height * ratio);
+        effectsContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      }
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
@@ -91,6 +101,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     let sampleTime = 0;
     let frames = 0;
     let universeTick = -1;
+    let observedAt = 0;
     let previous: ReadonlyMap<string, ShipProjection> = new Map();
     function animate(now: number) {
       animation = requestAnimationFrame(animate);
@@ -102,6 +113,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       camera.update(dt);
       if (universeTick !== session.current.tick) {
         universeTick = session.current.tick;
+        observedAt = now;
         previous = new Map(session.previous.map(ship => [ship.id, ship]));
       }
       const blend = Math.max(0, Math.min(1, (now - session.updatedAt) / session.period));
@@ -113,6 +125,13 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       });
 
       paint.draw(camera, rendered, currentActions.current.selected, session.lastTarget);
+      if (effectsContext) {
+        const tickRate = session.current.tickRate;
+        const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
+          session.current.combatEffects, tickRate, universeTick / tickRate + Math.max(0, now - observedAt) / 1000);
+        if (host!.dataset.healthBars !== String(stats.bars)) host!.dataset.healthBars = String(stats.bars);
+        if (host!.dataset.combatEffects !== String(stats.displayed)) host!.dataset.combatEffects = String(stats.displayed);
+      }
       for (const [index, site] of positions.entries()) {
         const label = labelElements[index];
         if (!label) continue;
@@ -169,6 +188,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     <section ref={stage} className={`frontier${cinematic ? ' cinematic' : ''}`} aria-label="The Frontier battlefield" data-renderer={rendererState}>
       <canvas ref={fallback} className="battlefield-fallback" aria-hidden="true" hidden={rendererState !== 'fallback'} />
       <canvas ref={surface} className={`battlefield-surface${rendererState === 'fallback' ? ' transparent' : ''}`} tabIndex={0} aria-label="Battlefield controls" />
+      <canvas ref={effectsLayer} className="combat-layer" aria-hidden="true" />
       <div ref={labels} className="site-labels" aria-hidden="true">
         {sites.map(site => <span key={site.id} data-tone={site.tone} hidden>{site.name}</span>)}
       </div>

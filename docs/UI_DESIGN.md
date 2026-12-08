@@ -18,3 +18,9 @@ Start with every panel collapsed. Each panel opens directly to the right of its 
 Cinematic mode hides the toolbar, panels, resources, minimap, and Trade Row. Keep the explicit exit button and Escape shortcut.
 
 Applying a formation issues an order immediately, including when selected ships are stationary or the pattern is already highlighted. Stationary ships move into the chosen pattern immediately. During travel the pattern sets arrival slots around the current destination. New destinations replace existing movement and reformation orders. The battlefield handles wheel input and browser-reported trackpad pinch as camera input while the pointer is over it. Ordinary scrolling within HUD panels continues to scroll those panels.
+
+## Milestone 03 combat HUD
+
+The floating fleet panel includes tactical orders, stance, targeting priority, selected hull and combat status, and the disabled ship count. Location and target tools close the panel while the player chooses a point or ship on the battlefield. Escape clears the tool. Display health bars for selected friendly ships and currently visible damaged ships. Use faction-colored beams and transient impact, disablement and Last Stand effects from the simulation projection. The existing Authority readout updates during a siege, and the local match result offers a restart.
+
+Trade Row inspection shows prototype range, firing cadence, sensor range and Last Stand where available. Keep deferred effects identified separately. The local combat sandbox uses a floating scenario picker and reset control.

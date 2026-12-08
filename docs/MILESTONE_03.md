@@ -1,0 +1,47 @@
+# Milestone 03 combat prototype
+
+The local game and authoritative room use the same 20 Hz simulation. A ship deploys with its catalog Hull as a single pool. The room validates ownership, availability, target visibility and command payloads again when an order executes. Movement and formations continue to use the Milestone 01.2 navigation and arrival rules.
+
+## Combat controls
+
+Select your ships and open **Fleet commands**. Set an engagement stance and targeting priority for the selection or its named fleet. Use **Attack** on a visible hostile, **Escort** on a friendly ship, or **Attack-move**, **Defend**, or **Retreat** on a point. **Hold position** applies immediately. Normal Move uses the existing desktop and touch controls. **Resume auto trade** restores eligible ships' route assignments after a manual order.
+
+Armed combat deployments start Defensive around their spawn near the homeworld. Ordinary Move keeps its destination. Attack-move can interrupt its route to engage and then resume it. Defensive ships return toward their assigned area after pursuit. Aggressive ships can pursue farther. Hold fires in place, and Retreat suppresses fire until the ship arrives and holds at the escape point. Targeting priorities influence acquisition. The simulation retains eligible targets to prevent switching on every tick. Explicit Attack replaces that choice while the designated target remains eligible.
+
+## Prototype balance
+
+The adjustments live in [PROTOTYPE_COMBAT.json](../data/combat/PROTOTYPE_COMBAT.json). Runtime weapon radius is three times legacy range. Ship sensor radius is the greater of twice catalog sensor radius and effective weapon range plus 30 map units. Homeworlds sense 425 units from their centers. The current pursuit limits are 275 units from a defensive anchor, 550 for aggressive engagement and 1,000 for explicit Attack. Escorts aim to stay within 85 units of their assignment. Automatic gunfire and targeting respect current friendly sensor contacts. Terrain blocks movement. The hitscan prototype has no terrain line-of-sight check, projectile travel time or ammunition.
+
+Each shot deals catalog Combat multiplied by its firing interval divided by the configured combat interval of 10 seconds. Cooldowns use simulation ticks. The theoretical damage below assumes uninterrupted fire against a target that remains eligible throughout the interval. Ship ranges use center distance. Homeworld range measures from the surface of its circular footprint.
+
+| Ship | Effective weapon range | Firing interval | Damage per shot | Damage per 10 seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Viper | 75 | 1 s | 0.1 | 1 |
+| Corvette | 120 | 1.25 s | 0.125 | 1 |
+| Battle Blob | 240 | 2.5 s | 2 | 8 |
+
+An unarmed trader diverts toward its homeworld when it detects an armed enemy within 260 units. It resumes auto trade after three continuous seconds free from detected armed enemies within 315 units. A manual order cancels the automatic evasion flow. Disabled ships stop all active behavior and lose their cargo and sensor contribution. Their stable contract, ownership and named fleet membership remain. The player HUD tracks active and contracted capacity separately.
+
+Weapons firing on a tick resolve together. Every eligible Last Stand then applies its fixed catalog damage in equal shares across hostile ships and homeworlds within its radius. Simultaneous Last Stand effects apply together, and newly disabled ships can trigger a subsequent wave on that tick. For example, a Battle Blob distributes four total damage within 70 units. Homeworld Authority starts at 50 and stops match progression at zero. Simultaneous homeworld destruction produces a draw.
+
+Visibility is current sensor coverage with no contact history. Each normal room snapshot includes only the receiving player's friendly ships and current enemy contacts. Combat visuals use the same projection. An impact visible to a player can appear without exposing an unseen attacker. Public map landmarks remain visible. This milestone targets ships and homeworlds. Disabled ships remain unavailable through the end of the match.
+
+## Local combat sandbox
+
+Open **Settings → Local combat sandbox** or append `?sandbox=duel` to the client URL. This works in the production client and Vercel preview. Use the scenario picker and **Reset scenario** to replay. A concluded match also offers a restart. **Leave sandbox** opens the normal local game.
+
+| Scenario | URL query |
+| --- | --- |
+| Opposing Vipers | `?sandbox=duel` |
+| Fighter skirmish | `?sandbox=fighters` |
+| Mixed economic and combat fleets | `?sandbox=mixed` |
+| Battle Blob against smaller ships | `?sandbox=blob` |
+| Explorer Last Stand | `?sandbox=lastStand` |
+| Trade route under attack | `?sandbox=tradeRaid` |
+| Homeworld siege | `?sandbox=siege` |
+
+Scenarios instantiate an independent local simulation. Authoritative rooms have no sandbox commands and ignore client-provided scenario options.
+
+## Performance measurement
+
+A Node.js run stepped 100 Imperial Fighters against 100 Blob Fighters for 400 ticks and generated both player projections each tick. Across 380 samples after warm-up, median time was 1.35 ms and p95 was 6.23 ms against a 50 ms tick interval. The battle disabled 140 ships and produced up to 192 combat event records across both projections at one time. These timings cover the simulation and projections on the development host. Browser rendering and transport are separate costs.

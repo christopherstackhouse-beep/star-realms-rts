@@ -39,7 +39,7 @@ it('runs the same movement and economy over Colyseus while isolating each player
 
     expect(await (await fetch(`${url}/health`)).json()).toEqual({ status: 'ok', catalogUnits: 50, tickRate: 20 });
 
-    const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, { playerId: 'b' });
+    const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, { playerId: 'b', sandbox: { ships: [], authority: { a: 1 } } });
     connections.push(joinedA);
     const initialA = await nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
     const joinedB = await new Client(url).joinById(joinedA.roomId);
@@ -189,6 +189,34 @@ it('runs the same movement and economy over Colyseus while isolating each player
     expect(finalA).toEqual(local.getProjection('a'));
     expect(finalA.ships.some(ship => ship.id === deployment.shipId)).toBe(true);
     expect((await afterDeploymentB).ships.some(ship => ship.id === deployment.shipId)).toBe(false);
+
+    // A join option must not change the authoritative setup. Send both
+    // starting Vipers toward an engagement and compare addressed combat views.
+    expect(initialA.own.authority).toBe(50);
+    expect(initialA.ships).toHaveLength(10);
+    const startCombat = finalA.tick;
+    for (const [playerId, connection] of [['a', joinedA], ['b', joinedB]] as const) {
+      const current = local.getProjection(playerId);
+      const order: Command = {
+        playerId, matchId: current.matchId, tick: startCombat, sequence: current.own.nextSequence,
+        payload: { type: 'move', shipIds: [`${playerId}-viper-1`], formation: 'balanced',
+          target: { x: playerId === 'a' ? 2340 : 2390, y: 2000 } },
+      };
+      const receipt = nextMessage<CommandResult>(connection, COMMAND_RESULT_MESSAGE);
+      connection.send(COMMAND_MESSAGE, order);
+      expect(local.submit(playerId, order)).toEqual({ accepted: true });
+      expect(await receipt).toEqual({ accepted: true });
+    }
+    const checkTick = startCombat + 720;
+    const contactA = waitForTick(joinedA, checkTick);
+    const contactB = waitForTick(joinedB, checkTick);
+    for (let tick = startCombat; tick < checkTick; tick += 1) { room.step(); local.step(); }
+    const [combatA, combatB] = await Promise.all([contactA, contactB]);
+    expect(combatA).toEqual(local.getProjection('a'));
+    expect(combatB).toEqual(local.getProjection('b'));
+    expect(combatA.ships.some(ship => ship.id === 'b-viper-1')).toBe(true);
+    expect(combatA.ships.some(ship => ship.id === 'b-viper-2')).toBe(false);
+    expect(combatA.ships.some(ship => ship.id === 'a-viper-1' && ship.hull < ship.maxHull)).toBe(true);
 
     await joinedA.leave();
     connections.shift();

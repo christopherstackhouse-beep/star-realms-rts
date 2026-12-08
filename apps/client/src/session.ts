@@ -2,7 +2,8 @@ import { PLAYER_IDS } from '@star-realms/protocol';
 import { chooseFoundationCommand } from '@star-realms/ai';
 import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
-import type { Catalog } from '@star-realms/simulation';
+import { combatScenarios } from '@star-realms/simulation';
+import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
 
 const PLAYER = 'a';
 const purchaseMessages: Record<PurchaseRejection, string> = {
@@ -28,11 +29,12 @@ export class BattlefieldSession {
   stepMs = 0;
   maxStepMs = 0;
 
-  constructor(catalog: Catalog, stress: boolean) {
+  constructor(catalog: Catalog, stress: boolean, scenario: CombatScenarioId | null) {
     const localStress = import.meta.env.DEV && stress;
     this.stress = localStress;
     this.adapter = new LocalMatchAdapter(new Match({
-      matchId: 'local-battlefield', seed: 2026, catalog, stress: localStress,
+      matchId: scenario ? 'local-combat-sandbox' : 'local-battlefield', seed: 2026, catalog, stress: localStress,
+      ...(scenario ? { sandbox: combatScenarios[scenario].setup } : {}),
     }));
     this.current = this.adapter.getProjection(PLAYER);
     this.hud = this.current;
@@ -107,7 +109,7 @@ export class BattlefieldSession {
     this.updatedAt = now;
 
     // The renderer reads both snapshots directly. Only the HUD subscribes to every fifth tick.
-    if (action || this.current.tick % 5 === 0) {
+    if (action || this.current.outcome !== this.hud.outcome || (this.current.outcome === 'playing' && this.current.tick % 5 === 0)) {
       this.hud = this.current;
       for (const listener of this.listeners) listener();
     }

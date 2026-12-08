@@ -12,6 +12,8 @@ export class TradeRoutes {
   stop(ship: Ship) {
     if (!ship.tradeRun) return;
     ship.tradeRun = null;
+    ship.combat.evading = false;
+    ship.combat.safeSince = null;
     ship.route = [];
   }
 
@@ -22,7 +24,7 @@ export class TradeRoutes {
 
   step(ship: Ship, tick: number) {
     const run = ship.tradeRun;
-    if (!run || ship.route.length || tick < run.readyTick) return 0;
+    if (!run || ship.combat.evading || ship.route.length || tick < run.readyTick) return 0;
     if (distance(ship.position, run.target) > 0.1) {
       ship.tradeRun = null;
       return 0;
@@ -42,6 +44,12 @@ export class TradeRoutes {
         this.depart(ship);
         return run.cargo;
     }
+  }
+
+  resume(ship: Ship) {
+    const run = ship.tradeRun;
+    if (!run) return;
+    this.travel(ship, run.target, run.phase === 'returning' ? 'returning' : 'outbound', run.cargo);
   }
 
   private depart(ship: Ship) {

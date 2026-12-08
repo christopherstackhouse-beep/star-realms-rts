@@ -1,0 +1,21 @@
+{
+  "rangeScale": 3,
+  "sensorScale": 2,
+  "weaponSensorMargin": 30,
+  "homeworldSensor": 425,
+  "aggressiveLeash": 550,
+  "defensiveLeash": 275,
+  "explicitLeash": 1000,
+  "escortSpacing": 85,
+  "threatRadius": 260,
+  "safeRadius": 315,
+  "safeSeconds": 3,
+  "firingSeconds": {
+    "Utility": 1,
+    "Fighter": 1,
+    "Frigate": 1.25,
+    "Cruiser": 2,
+    "Battlecruiser": 2.5,
+    "Capital": 2.5
+  }
+}
