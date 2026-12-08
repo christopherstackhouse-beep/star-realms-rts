@@ -15,6 +15,13 @@ export interface TradeRun {
   readonly cargo: number;
 }
 
+export interface TradeSafety {
+  activity: 'rerouting' | 'evading' | 'blockaded' | null;
+  nextReview: number;
+  nextRecon: number;
+  safeSince: number | null;
+}
+
 export interface ShipCombat {
   hull: number;
   disabledAt: number | null;
@@ -28,8 +35,6 @@ export interface ShipCombat {
   resumeRoute: Point[] | null;
   nextShot: number;
   nextRoute: number;
-  safeSince: number | null;
-  evading: boolean;
 }
 
 export interface Ship {
@@ -48,6 +53,7 @@ export interface Ship {
   route: Point[];
   formationHeading: number | null;
   tradeRun: TradeRun | null;
+  readonly tradeSafety: TradeSafety;
   readonly combat: ShipCombat;
 }
 
@@ -92,10 +98,11 @@ export function spawnShip(
     turnRate: unit.ship_class === 'Fighter' ? 2.7 : 2.05,
     heading: home.x < field.width / 2 ? 0 : Math.PI,
     speed: 0, route: [], formationHeading: null, tradeRun: null,
+    tradeSafety: { activity: null, nextReview: 0, nextRecon: 0, safeSince: null },
     combat: {
       hull: unit.hull, disabledAt: null, stance: 'defensive', priority: 'balanced', mission: 'defend',
       anchor: position, escortId: null, designated: null, targetId: null, resumeRoute: null,
-      nextShot: 0, nextRoute: 0, safeSince: null, evading: false,
+      nextShot: 0, nextRoute: 0,
     },
   };
 }
@@ -120,7 +127,7 @@ export function projectShip(ship: Ship): ShipProjection {
   return {
     id: ship.id, owner: ship.owner, unitId: ship.unit.id, radius: ship.radius,
     model: ship.unit.ship_class === 'Utility' ? 'scout' : 'viper',
-    activity: ship.combat.evading ? 'evading' : ship.tradeRun?.phase ?? (ship.route.length ? 'moving' : 'idle'),
+    activity: ship.tradeSafety.activity ?? ship.tradeRun?.phase ?? (ship.route.length ? 'moving' : 'idle'),
     cargo: tradeAmount(ship.tradeRun?.cargo ?? 0),
     faction: ship.unit.faction, hull: ship.combat.hull, maxHull: ship.unit.hull,
     stance: ship.combat.stance, priority: ship.combat.priority, engagement: ship.combat.targetId !== null,

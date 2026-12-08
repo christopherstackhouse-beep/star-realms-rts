@@ -1,7 +1,7 @@
 import { PLAYER_IDS } from '@star-realms/protocol';
 import type { CombatEffect, CombatOrder, PlayerId, Point, Stance, TargetPriority } from '@star-realms/protocol';
 import { clampPoint, distance } from './battlefield';
-import type { Battlefield } from './battlefield';
+import type { Battlefield, Obstacle } from './battlefield';
 import type { Catalog } from './catalog';
 import type { CombatAsset, CombatContribution, CombatJournal } from './combat-journal';
 import { combatBalance as rules, sensorRange, weaponPeriod, weaponRange } from './combat-balance';
@@ -65,6 +65,10 @@ class SpatialShips {
 export class Combat {
   private readonly homes: Record<PlayerId, Home>;
   private readonly seen = { a: new Set<string>(), b: new Set<string>() };
+  private readonly tradeContacts = {
+    a: new Map<string, Obstacle>(),
+    b: new Map<string, Obstacle>(),
+  };
   private readonly effects: Record<PlayerId, ObservedEffect[]> = { a: [], b: [] };
   private readonly deathWitnesses = new Map<string, readonly PlayerId[]>();
   private readonly entities = new Map<string, Entity>();
@@ -203,7 +207,7 @@ export class Combat {
     const shots = this.journal ? new Map<Entity, CombatContribution[]>() : undefined;
     for (const ship of this.ships) {
       if (ship.combat.disabledAt !== null) continue;
-      if (ship.tradeRun) { this.evade(ship, tick); continue; }
+      if (ship.tradeRun) continue;
       this.engage(ship, tick, hits, shots);
     }
     // Every ship that was operational at the start of this fire phase gets its
@@ -357,26 +361,33 @@ export class Combat {
     if (!end || distance(end, target) > 16) ship.route = this.route(ship, target);
   }
 
-  private evade(ship: Ship, tick: number) {
-    const state = ship.combat;
-    const radius = state.evading ? rules.safeRadius : rules.threatRadius;
-    const danger = this.grid.nearby(ship.position, radius).some(entity =>
-      entity.owner !== ship.owner && 'ship' in entity && weaponRange(entity.ship.unit) > 0 && this.visible(ship.owner, entity.id));
-    if (danger) {
-      state.safeSince = null;
-      if (!state.evading) {
-        state.evading = true;
-        ship.route = this.route(ship, ship.dock);
-        this.journal?.record(tick, { kind: 'trade-evading', ship: shipAsset(ship) }, this.observed(ship));
+  tradeThreats(): Record<PlayerId, readonly Obstacle[]> {
+    const result: Record<PlayerId, Obstacle[]> = { a: [], b: [] };
+    const maxSensor = this.ships.reduce((max, ship) => Math.max(max, sensorRange(ship.unit)), 0);
+    for (const owner of PLAYER_IDS) {
+      const contacts = this.tradeContacts[owner];
+      for (const id of this.seen[owner]) {
+        const entity = this.entities.get(id);
+        if (!entity || entity.owner === owner || !('ship' in entity)) continue;
+        const range = weaponRange(entity.ship.unit);
+        if (range <= 0) continue;
+        contacts.set(id, { id, ...point(entity.position), radius: range + rules.tradeSafety.weaponBuffer });
       }
-    } else if (state.evading) {
-      state.safeSince ??= tick;
-      if (tick - state.safeSince >= Math.ceil(rules.safeSeconds * this.balance.simulation_hz)) {
-        state.evading = false;
-        this.trade.resume(ship);
-        this.journal?.record(tick, { kind: 'trade-resumed', ship: shipAsset(ship) }, this.observed(ship));
+      for (const [id, contact] of contacts) {
+        // A lost contact remains at its last observed point until friendly sensors
+        // can see that the point is empty. Retreat alone cannot clear a blockade.
+        if (this.deathWitnesses.get(id)?.includes(owner) || (!this.visible(owner, id) &&
+            this.covers(owner, contact, maxSensor))) contacts.delete(id);
+        else result[owner].push(contact);
       }
     }
+    return result;
+  }
+
+  private covers(owner: PlayerId, position: Point, maxSensor: number) {
+    return distance(this.homes[owner].position, position) <= rules.homeworldSensor ||
+      this.grid.nearby(position, maxSensor).some(entity => entity.owner === owner &&
+        'ship' in entity && distance(position, entity.position) <= sensorRange(entity.ship.unit));
   }
 
   private observed(entity: { readonly id: string; readonly owner: PlayerId }) {

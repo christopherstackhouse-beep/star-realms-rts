@@ -69,6 +69,10 @@ export class BattlefieldSession {
     this.ships = this.previous = this.visibleShips();
   }
 
+  setSandboxRaid(active: boolean) {
+    return this.sandboxClock !== null && this.adapter.setSandboxRaid(active);
+  }
+
   getSandboxLog() {
     return this.sandboxClock ? this.adapter.getSandboxLog(this.reveal) : [];
   }

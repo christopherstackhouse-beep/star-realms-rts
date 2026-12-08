@@ -14,6 +14,7 @@ export interface SandboxSetup {
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
+  readonly raiders?: readonly SandboxShip[];
 }
 
 function squad(owner: PlayerId, unitId: string, x: number, y: number, size: number): SandboxShip[] {
@@ -34,10 +35,10 @@ export const combatScenarios = {
     setup: { ships: [...squad('a', 'imperial_fighter', 2225, 1990, 5), ...squad('b', 'blob_fighter', 2375, 1990, 5)] },
   },
   mixed: {
-    label: 'Mixed fleets', description: 'Four friendly Scouts trade behind four Vipers. Four hostile Vipers start at full hull with the same range and damage. Watch the Vipers engage as the Scouts evade.',
+    label: 'Mixed fleets', description: 'Four friendly Scouts trade behind four Vipers. Four hostile Vipers start at full hull with the same range and damage. Watch the Vipers engage as the Scouts divert or suspend trade.',
     focus: { x: 1030, y: 1810 },
     setup: { autoTrade: true, ships: [
-      ...squad('a', 'scout', 935, 1890, 4), ...squad('a', 'viper', 1060, 1790, 4),
+      ...squad('a', 'scout', 1050, 1971, 4), ...squad('a', 'viper', 1060, 1790, 4),
       ...squad('b', 'viper', 1200, 1790, 4),
     ] },
   },
@@ -55,12 +56,13 @@ export const combatScenarios = {
     ] },
   },
   tradeRaid: {
-    label: 'Trade route raid', description: 'Five unarmed Scouts trade while three Blob Fighters hold position near the route. Watch the Scouts divert when they detect the ambush.',
-    focus: { x: 820, y: 1510 },
-    setup: { autoTrade: true, ships: [
-      ...squad('a', 'scout', 820, 1930, 5),
-      ...squad('b', 'blob_fighter', 960, 1510, 3).map(ship => ({ ...ship, stance: 'hold' as const })),
-    ] },
+    label: 'Trade route raid', description: 'Five Scouts trade with the safe moon. After their first delivery, deploy the raiders to blockade the moon. Withdraw the raiders and watch trade resume.',
+    focus: { x: 810, y: 1400 },
+    setup: {
+      autoTrade: true,
+      ships: squad('a', 'scout', 835, 2000, 5),
+      raiders: squad('b', 'blob_fighter', 800, 1080, 3).map(ship => ({ ...ship, stance: 'hold' as const })),
+    },
   },
   siege: {
     label: 'Homeworld siege', description: 'Two Vipers defend a homeworld starting at 5 Authority against three Battle Blobs. Watch Authority fall and the match end.',
@@ -71,12 +73,12 @@ export const combatScenarios = {
 
 export type CombatScenarioId = keyof typeof combatScenarios;
 
-export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battlefield) {
+export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battlefield, occupied: readonly Ship[] = [], group = 'sandbox') {
   const ships: Ship[] = [];
   for (const [index, fixture] of setup.ships.entries()) {
     const unit = catalog.units.find(item => item.id === fixture.unitId && item.type === 'ship');
     if (!unit) throw new Error(`Unknown sandbox ship: ${fixture.unitId}`);
-    const ship = spawnShip(`${fixture.owner}-sandbox-${index + 1}`, fixture.owner, unit, fixture, field, ships);
+    const ship = spawnShip(`${fixture.owner}-${group}-${index + 1}`, fixture.owner, unit, fixture, field, [...occupied, ...ships]);
     if (!ship) throw new Error('No safe sandbox berth');
     ship.combat.stance = fixture.stance ?? 'defensive';
     ship.combat.hull = Math.max(0.01, Math.min(fixture.hull ?? unit.hull, unit.hull));

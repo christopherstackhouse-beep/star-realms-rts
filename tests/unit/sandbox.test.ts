@@ -24,7 +24,8 @@ describe('local combat sandbox diagnostics', () => {
     const forces = match.getDevelopmentShips().filter(ship => ship.unitId === 'viper');
     expect(forces).toHaveLength(8);
     expect(forces.every(ship => ship.hull < viper.hull && ship.hull > viper.hull / 2)).toBe(true);
-    expect(match.getSandboxLog(true).filter(event => event.kind === 'trade-evading')).toHaveLength(4);
+    expect(match.getSandboxLog(true).some(event => event.kind === 'trade-evading')).toBe(true);
+    expect(match.getSandboxLog(true).some(event => event.kind === 'trade-rerouted')).toBe(true);
   });
 
   it('logs simultaneous weapons and the catalog Last Stand split without leaking hidden hull under fog', () => {

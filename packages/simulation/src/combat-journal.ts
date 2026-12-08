@@ -1,4 +1,5 @@
 import type { PlayerId } from '@star-realms/protocol';
+import type { TradeEvent } from './trade';
 
 export interface CombatAsset {
   readonly id: string;
@@ -22,7 +23,7 @@ interface DamageDetails {
 type EventDetails =
   | ({ readonly kind: 'damage' } & DamageDetails)
   | { readonly kind: 'last-stand'; readonly source: CombatAsset; readonly total?: number; readonly targets: readonly { target: CombatAsset; share: number }[] }
-  | { readonly kind: 'disabled' | 'trade-evading' | 'trade-resumed'; readonly ship: CombatAsset }
+  | { readonly kind: 'disabled' | TradeEvent; readonly ship: CombatAsset }
   | { readonly kind: 'outcome'; readonly winner: PlayerId | null };
 
 export type CombatLogEntry = EventDetails & { readonly id: number; readonly tick: number };

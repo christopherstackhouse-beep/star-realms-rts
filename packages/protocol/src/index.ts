@@ -100,7 +100,7 @@ export interface ShipProjection extends Point {
   readonly owner: PlayerId;
   readonly unitId: string;
   readonly model: 'scout' | 'viper';
-  readonly activity: 'idle' | 'moving' | 'outbound' | 'loading' | 'returning' | 'evading';
+  readonly activity: 'idle' | 'moving' | 'outbound' | 'loading' | 'returning' | 'evading' | 'rerouting' | 'blockaded';
   readonly cargo: number;
   readonly faction: string;
   readonly hull: number;

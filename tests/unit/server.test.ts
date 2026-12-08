@@ -40,7 +40,9 @@ it('runs the same movement and economy over Colyseus while isolating each player
     expect(await (await fetch(`${url}/health`)).json()).toEqual({ status: 'ok', catalogUnits: 50, tickRate: 20 });
 
     const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, {
-      playerId: 'b', sandbox: { ships: [], authority: { a: 1 } }, revealBattlefield: true, paused: true, speed: 2,
+      playerId: 'b',
+      sandbox: { ships: [], authority: { a: 1 }, raiders: [{ owner: 'b', unitId: 'viper', x: 800, y: 1080 }] },
+      revealBattlefield: true, paused: true, speed: 2,
     });
     connections.push(joinedA);
     const initialA = await nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
@@ -219,6 +221,32 @@ it('runs the same movement and economy over Colyseus while isolating each player
     expect(combatA.ships.some(ship => ship.id === 'b-viper-1')).toBe(true);
     expect(combatA.ships.some(ship => ship.id === 'b-viper-2')).toBe(false);
     expect(combatA.ships.some(ship => ship.id === 'a-viper-1' && ship.hull < ship.maxHull)).toBe(true);
+
+    const sandboxAttempt = nextMessage<CommandResult>(joinedA, COMMAND_RESULT_MESSAGE);
+    joinedA.send(COMMAND_MESSAGE, {
+      playerId: 'a', matchId: combatA.matchId, tick: combatA.tick, sequence: combatA.own.nextSequence,
+      payload: { type: 'sandbox-raid', active: true },
+    });
+    expect(await sandboxAttempt).toEqual({ accepted: false, reason: 'malformed' });
+    expect(local.setSandboxRaid(true)).toBe(false);
+
+    const raidOrder: Command = {
+      playerId: 'b', matchId: combatB.matchId, tick: combatB.tick, sequence: combatB.own.nextSequence,
+      payload: { type: 'move', shipIds: ['b-viper-2'], target: { x: 800, y: 1080 }, formation: 'balanced' },
+    };
+    const raidReceipt = nextMessage<CommandResult>(joinedB, COMMAND_RESULT_MESSAGE);
+    joinedB.send(COMMAND_MESSAGE, raidOrder);
+    expect(local.submit('b', raidOrder)).toEqual({ accepted: true });
+    expect(await raidReceipt).toEqual({ accepted: true });
+    const observedTick = checkTick + 1_700;
+    const localRaidA = waitForTick(joinedA, observedTick);
+    const localRaidB = waitForTick(joinedB, observedTick);
+    for (let tick = checkTick; tick < observedTick; tick++) { room.step(); local.step(); }
+    const [raidA, raidB] = await Promise.all([localRaidA, localRaidB]);
+    expect(raidA).toEqual(local.getProjection('a'));
+    expect(raidB).toEqual(local.getProjection('b'));
+    expect(raidA.ships.some(ship => ship.owner === 'a' && ship.activity === 'blockaded')).toBe(true);
+    expect(raidB.ships.some(ship => ship.owner === 'a' && ship.activity === 'blockaded')).toBe(false);
 
     await joinedA.leave();
     connections.shift();

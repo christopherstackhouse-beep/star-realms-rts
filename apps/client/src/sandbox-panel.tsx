@@ -25,7 +25,11 @@ function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: Comba
       : 'Targets outside sensor coverage'}</div>
   </>;
   if (entry.kind === 'outcome') return <strong>{entry.winner === null ? 'Draw' : entry.winner === 'a' ? 'Victory' : 'Defeat'}</strong>;
-  return <><strong>{entry.kind === 'disabled' ? 'Disabled' : entry.kind === 'trade-evading' ? 'Trade evasion' : 'Trade resumed'}</strong> · {name(entry.ship)}</>;
+  const labels = {
+    disabled: 'Disabled', 'trade-evading': 'Trade evasion', 'trade-rerouted': 'Trade rerouted',
+    'trade-suspended': 'Trade suspended', 'trade-resumed': 'Trade resumed',
+  };
+  return <><strong>{labels[entry.kind]}</strong> · {name(entry.ship)}</>;
 }
 
 export function SandboxPanel({ scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
@@ -44,6 +48,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
   const clock = session.sandboxClock!;
   const [paused, setPaused] = useState(clock.paused);
   const [speed, setSpeed] = useState(clock.speed);
+  const [raidActive, setRaidActive] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const rate = session.current.tickRate;
   const unit = inspected && units.get(inspected.unitId);
@@ -84,6 +89,10 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
         <button onClick={restart}>Reset scenario</button>
         <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>
       </div>
+      {scenario === 'tradeRaid' && <button disabled={finished || session.current.deposits.length === 0}
+        onClick={() => { if (session.setSandboxRaid(!raidActive)) setRaidActive(!raidActive); }}>
+        {raidActive ? 'Withdraw raiders' : 'Deploy raiders'}
+      </button>}
       <a href="?">Leave sandbox</a>
     </section>
     {inspected && unit && (

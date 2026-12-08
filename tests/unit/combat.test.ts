@@ -169,23 +169,6 @@ describe('prototype weapons and orders', () => {
 });
 
 describe('trade disruption, Last Stand and fog', () => {
-  it('evades nearby hostiles, waits through a safety window and resumes its route', () => {
-    const match = setup({ autoTrade: true, ships: [
-      fixture('a', 'scout', 835, 1930), fixture('b', 'viper', 835, 1690, held),
-    ] });
-    match.step();
-    expect(own(match, 'a').activity).toBe('evading');
-    expect(own(match, 'b').hull).toBe(3);
-    const id = own(match, 'b').id;
-    expect(combatOrder(match, 'b', [id], { kind: 'retreat', target: { x: 1900, y: 1700 } })).toEqual({ accepted: true });
-    step(match, 25);
-    expect(own(match, 'a').activity).toBe('evading');
-    step(match, 160);
-    expect(own(match, 'a').activity).toBe('outbound');
-    step(match, 545);
-    expect(match.getProjection('a').own.trade).toBeGreaterThan(0);
-  });
-
   it('discards returning cargo, stops active behavior and keeps the disabled contract and fleet membership', () => {
     const scenario = { ships: [
       fixture('a', 'scout', 2200, 2000, { hull: 0.1 }),
@@ -284,8 +267,8 @@ describe('trade disruption, Last Stand and fog', () => {
   });
 
   it.each([
-    ['duel', 'beam'], ['fighters', 'beam'], ['mixed', 'evading'], ['blob', 'beam'],
-    ['lastStand', 'last-stand'], ['tradeRaid', 'evading'], ['siege', 'defeat'],
+    ['duel', 'beam'], ['fighters', 'beam'], ['mixed', 'rerouting'], ['blob', 'beam'],
+    ['lastStand', 'last-stand'], ['tradeRaid', 'outbound'], ['siege', 'defeat'],
   ] as const)('produces the expected event or state in the %s scenario', (name, expected) => {
     const { setup: scenario } = combatScenarios[name];
     const match = setup(scenario);

@@ -129,3 +129,30 @@ test('switches to a paused siege, reaches defeat and restarts paused', async ({ 
   await sandbox(page).getByRole('link', { name: 'Leave sandbox' }).click();
   await expect(sandbox(page)).toHaveCount(0);
 });
+
+test('runs a normal Scout delivery, deploys and withdraws raiders, and resumes trade', async ({ page }) => {
+  test.setTimeout(80_000);
+  await page.goto('/?sandbox=tradeRaid');
+  const controls = sandbox(page);
+  const deploy = controls.getByRole('button', { name: 'Deploy raiders' });
+  const withdraw = controls.getByRole('button', { name: 'Withdraw raiders' });
+  const balance = page.getByTestId('trade-balance');
+  const log = page.getByRole('region', { name: 'Combat log entries' });
+  const bounds = await stage(page).boundingBox();
+  await expect(deploy).toBeDisabled();
+  await controls.getByLabel('Speed').selectOption('2');
+  await controls.getByRole('button', { name: 'Combat event log' }).click();
+  await controls.getByRole('button', { name: 'Resume' }).click();
+  await expect(deploy).toBeEnabled({ timeout: 22_000 });
+  await expect.poll(async () => Number(await balance.textContent())).toBeGreaterThan(0);
+
+  await deploy.click();
+  await expect(log.getByText('Trade evasion', { exact: true })).not.toHaveCount(0, { timeout: 14_000 });
+  await expect(log.getByText('Trade suspended', { exact: true })).toHaveCount(5, { timeout: 14_000 });
+  await expect(log.getByText('Trade resumed', { exact: true })).toHaveCount(0);
+  const blockadedBalance = Number(await balance.textContent());
+  await withdraw.click();
+  await expect(log.getByText('Trade resumed', { exact: true })).toHaveCount(5, { timeout: 19_000 });
+  await expect.poll(async () => Number(await balance.textContent()), { timeout: 23_000 }).toBeGreaterThan(blockadedBalance);
+  expect(await stage(page).boundingBox()).toEqual(bounds);
+});

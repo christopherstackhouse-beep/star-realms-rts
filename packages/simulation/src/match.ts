@@ -14,6 +14,7 @@ import type { SandboxSetup } from './sandbox';
 import { weaponRange } from './combat-balance';
 import { Market } from './market';
 import { TradeRoutes } from './trade';
+import type { TradeEvent } from './trade';
 import { tradeAmount, tradeUnits } from './currency';
 import { createSeededRng } from './rng';
 
@@ -64,6 +65,9 @@ export class Match implements MatchEndpoint {
   private readonly tradeRoutes: TradeRoutes;
   private readonly combat: Combat;
   private readonly journal: CombatJournal | undefined;
+  private raiders: Ship[] = [];
+  private pendingRaid: boolean | null = null;
+  private readonly raidLog: { tick: number; active: boolean }[] = [];
 
   constructor(private readonly options: MatchOptions) {
     this.tickRate = options.catalog.balance.simulation_hz;
@@ -123,6 +127,7 @@ export class Match implements MatchEndpoint {
 
   step(): void {
     if (this.combat.finished) return;
+    if (this.pendingRaid !== null) this.applySandboxRaid(this.pendingRaid);
     const slot = this.pending.get(this.tick);
     if (slot) {
       for (const playerId of PLAYER_IDS) {
@@ -137,9 +142,11 @@ export class Match implements MatchEndpoint {
     this.deployReadyShips();
     this.combat.step(this.tick);
     if (this.combat.finished) return;
+    const threats = this.combat.tradeThreats();
     for (const ship of this.ships) {
-      if (ship.combat.disabledAt !== null) continue;
-      const deposit = this.tradeRoutes.step(ship, this.tick);
+      if (ship.combat.disabledAt !== null || !ship.tradeRun) continue;
+      const deposit = this.tradeRoutes.step(ship, this.tick, threats[ship.owner],
+        this.journal ? event => this.recordTradeEvent(ship, event) : undefined);
       if (!deposit) continue;
       const player = this.players[ship.owner];
       player.trade += deposit;
@@ -192,6 +199,38 @@ export class Match implements MatchEndpoint {
   /** Local tooling only. The server exclusively sends getProjection(). */
   getDevelopmentShips() {
     return this.ships.filter(ship => ship.combat.disabledAt === null).map(projectShip);
+  }
+
+  setSandboxRaid(active: boolean) {
+    if (!this.options.sandbox?.raiders || this.combat.finished || !this.players.a.deposits.length) return false;
+    this.pendingRaid = active;
+    return true;
+  }
+
+  private applySandboxRaid(active: boolean) {
+    this.pendingRaid = null;
+    if (active === (this.raiders.length > 0)) return;
+    if (active) {
+      const fixtures = this.options.sandbox!.raiders!;
+      this.raiders = spawnSandbox({ ships: fixtures }, this.options.catalog, this.field, this.ships, `raid-${this.tick}`);
+      for (const ship of this.raiders) {
+        this.ships.push(ship);
+        this.shipById.set(ship.id, ship);
+      }
+    } else {
+      for (const ship of this.raiders) {
+        this.ships.splice(this.ships.indexOf(ship), 1);
+        this.shipById.delete(ship.id);
+      }
+      this.raiders = [];
+    }
+    this.raidLog.push({ tick: this.tick, active });
+    this.combat.refresh();
+  }
+
+  private recordTradeEvent(ship: Ship, kind: TradeEvent) {
+    this.journal?.record(this.tick, { kind, ship: { id: ship.id, owner: ship.owner, unitId: ship.unit.id } },
+      ship.owner === 'a' || this.combat.visible('a', ship.id));
   }
 
   getSandboxLog(reveal: boolean) {
@@ -387,6 +426,7 @@ export class Match implements MatchEndpoint {
       stress: this.options.stress ?? false,
       autoTrade: this.autoTrade,
       sandbox: this.options.sandbox,
+      sandboxRaids: this.raidLog.map(event => ({ ...event })),
       marketUnitIds: this.options.marketUnitIds && [...this.options.marketUnitIds],
       commands: this.commandLog.map(({ acceptedAtTick, command }) => ({
         acceptedAtTick,

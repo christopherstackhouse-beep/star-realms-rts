@@ -7,9 +7,6 @@
   "defensiveLeash": 275,
   "explicitLeash": 1000,
   "escortSpacing": 85,
-  "threatRadius": 260,
-  "safeRadius": 315,
-  "safeSeconds": 3,
   "firingSeconds": {
     "Utility": 1,
     "Fighter": 1,
@@ -17,5 +14,13 @@
     "Cruiser": 2,
     "Battlecruiser": 2.5,
     "Capital": 2.5
+  },
+  "tradeSafety": {
+    "weaponBuffer": 65,
+    "reconAfterSeconds": 6,
+    "reviewSeconds": 1,
+    "safeSeconds": 3,
+    "maxDetourRatio": 1.4,
+    "maxExtraDistance": 360
   }
 }

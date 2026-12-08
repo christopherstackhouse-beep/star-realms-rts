@@ -12,9 +12,10 @@ export const combatBalance = z.strictObject({
   defensiveLeash: positive,
   explicitLeash: positive,
   escortSpacing: positive,
-  threatRadius: positive,
-  safeRadius: positive,
-  safeSeconds: positive,
+  tradeSafety: z.strictObject({
+    weaponBuffer: positive, reconAfterSeconds: positive, reviewSeconds: positive, safeSeconds: positive,
+    maxDetourRatio: z.number().min(1), maxExtraDistance: positive,
+  }),
   firingSeconds: z.strictObject({
     Utility: positive, Fighter: positive, Frigate: positive, Cruiser: positive,
     Battlecruiser: positive, Capital: positive,

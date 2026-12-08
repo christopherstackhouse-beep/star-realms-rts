@@ -205,7 +205,8 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                       {inspected && tradeSelection.length === 1 && (
                         <p className="muted" aria-label="Ship trade details">
                           {inspected.activity === 'outbound' ? 'Outbound to the safe moon' : inspected.activity === 'loading' ? 'Loading at the safe moon' :
-                            inspected.activity === 'returning' ? 'Returning home' : inspected.activity === 'evading' ? 'Evading hostiles' : 'Manual control'}
+                            inspected.activity === 'returning' ? 'Returning home' : inspected.activity === 'evading' ? 'Returning to safety' :
+                              inspected.activity === 'blockaded' ? 'Trade suspended' : inspected.activity === 'rerouting' ? 'Rerouting trade' : 'Manual control'}
                           {' · '}{inspected.cargo} onboard · {(units.get(inspected.unitId)?.trade_value ?? 0) * catalog.balance.ship_trade_multiplier * catalog.balance.route_yield_multipliers.moon} Trade per return
                         </p>
                       )}
