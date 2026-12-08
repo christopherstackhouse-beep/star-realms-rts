@@ -2,7 +2,10 @@ import { PLAYER_IDS } from '@star-realms/protocol';
 import { chooseFoundationCommand } from '@star-realms/ai';
 import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
-import type { Catalog } from '@star-realms/simulation';
+import { combatScenarios } from '@star-realms/simulation';
+import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
+
+import { SandboxClock } from './sandbox-clock';
 
 const PLAYER = 'a';
 const purchaseMessages: Record<PurchaseRejection, string> = {
@@ -19,6 +22,8 @@ export class BattlefieldSession {
   private hud: PlayerProjection;
   private developmentVisibility = false;
   private readonly stress: boolean;
+  readonly sandboxClock: SandboxClock | null;
+  private reveal = false;
   current: PlayerProjection;
   previous: readonly ShipProjection[];
   ships: readonly ShipProjection[];
@@ -28,19 +33,23 @@ export class BattlefieldSession {
   stepMs = 0;
   maxStepMs = 0;
 
-  constructor(catalog: Catalog, stress: boolean) {
+  constructor(catalog: Catalog, stress: boolean, scenario: CombatScenarioId | null) {
     const localStress = import.meta.env.DEV && stress;
     this.stress = localStress;
     this.adapter = new LocalMatchAdapter(new Match({
-      matchId: 'local-battlefield', seed: 2026, catalog, stress: localStress,
+      matchId: scenario ? 'local-combat-sandbox' : 'local-battlefield', seed: 2026, catalog, stress: localStress,
+      ...(scenario ? { sandbox: combatScenarios[scenario].setup } : {}),
     }));
     this.current = this.adapter.getProjection(PLAYER);
     this.hud = this.current;
+    this.sandboxClock = scenario ? new SandboxClock(this.current.tickRate) : null;
     this.developmentVisibility = localStress;
     this.ships = this.previous = this.visibleShips();
   }
 
   get period() { return 1000 / this.current.tickRate; }
+
+  get renderPeriod() { return this.period / (this.sandboxClock?.speed ?? 1); }
 
   snapshot = () => this.hud;
   subscribe = (listener: () => void) => {
@@ -54,11 +63,44 @@ export class BattlefieldSession {
     this.ships = this.previous = this.visibleShips();
   }
 
+  setReveal(value: boolean) {
+    if (!this.sandboxClock) return;
+    this.reveal = value;
+    this.ships = this.previous = this.visibleShips();
+  }
+
+  setSandboxRaid(active: boolean) {
+    return this.sandboxClock !== null && this.adapter.setSandboxRaid(active);
+  }
+
+  getSandboxLog() {
+    return this.sandboxClock ? this.adapter.getSandboxLog(this.reveal) : [];
+  }
+
+  update(now: number) {
+    if (this.sandboxClock) this.sandboxClock.update(now, () => this.advance(now));
+    else this.advance(now);
+  }
+
+  setSandboxPaused(paused: boolean) {
+    if (!this.sandboxClock) return;
+    this.sandboxClock.setPaused(paused, performance.now());
+    this.publish();
+  }
+
+  advanceSecond() {
+    const now = performance.now();
+    this.sandboxClock?.advanceSecond(() => this.advance(now));
+    this.previous = this.ships;
+    this.publish();
+  }
+
   enqueue(payload: CommandPayload) {
     this.waiting.push(payload);
   }
 
   advance(now: number) {
+    if (this.sandboxClock && this.current.outcome !== 'playing') return;
     const action = this.waiting.shift();
     let probed = false;
     if (action) {
@@ -107,13 +149,17 @@ export class BattlefieldSession {
     this.updatedAt = now;
 
     // The renderer reads both snapshots directly. Only the HUD subscribes to every fifth tick.
-    if (action || this.current.tick % 5 === 0) {
-      this.hud = this.current;
-      for (const listener of this.listeners) listener();
+    if (action || this.current.outcome !== this.hud.outcome || (this.current.outcome === 'playing' && this.current.tick % 5 === 0)) {
+      this.publish();
     }
   }
 
+  private publish() {
+    this.hud = this.current;
+    for (const listener of this.listeners) listener();
+  }
+
   private visibleShips() {
-    return import.meta.env.DEV && this.developmentVisibility ? this.adapter.getDevelopmentShips() : this.current.ships;
+    return this.reveal || (import.meta.env.DEV && this.developmentVisibility) ? this.adapter.getDevelopmentShips() : this.current.ships;
   }
 }

@@ -1,7 +1,7 @@
-# Star Realms RTS | Milestone 02
-Private fan prototype. Milestone 02 adds automated Scout trade routes, a shared finite Trade Row, and ship deployment to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
+# Star Realms RTS | Milestone 03
+Private fan prototype. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
 
-Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_02.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
+Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_03.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
 
 The standalone balance JSON is canonical for runtime configuration; the embedded copy in the legacy unit database is archival and must not be loaded independently. The map JSON is an initial test layout, not a finalized art asset.
 
@@ -27,7 +27,7 @@ Open `http://localhost:5173` to play the local battlefield. The Colyseus server 
 | Control groups | Ctrl + 0–9 assigns the current selection. Press the number again to recall it. The HUD also shows buttons for assigned groups. | Tap an assigned group button |
 | Camera shortcuts | Home or **Homeworld** returns to your starting fleet. Click the minimap to pan there. **Hide HUD** enters cinematic mode. **Exit cinematic** or Esc restores the interface. | Tap **Homeworld**, the minimap, or the cinematic buttons |
 
-The upper-left toolbar opens the **Fleet commands**, **Fleet formations**, **Camera controls**, and **Settings** panels. In Vite development mode, open **Settings** and enable **Show both sides (local dev)** to inspect both fleets. Add `?stress=1` to start with 200 ships and automatically order both sides to move after two simulation seconds. The development display reports rendered FPS, configured tick rate, visible entity count and the longest simulation step. The production client omits these controls, and the room sends only the addressed player's ships.
+The upper-left toolbar opens the **Fleet commands**, **Fleet formations**, **Camera controls**, and **Settings** panels. In Vite development mode, open **Settings** and enable **Show both sides (local dev)** to inspect both fleets. Add `?stress=1` to start with 200 ships and automatically order both sides to move after two simulation seconds. The development display reports rendered FPS, configured tick rate, visible entity count and the longest simulation step. The production client omits these controls, and the room projects friendly ships and currently detected hostile ships to each player.
 
 ## Economy playtest
 
@@ -36,6 +36,10 @@ Eight Scouts automatically fly to the safe moon and back. Each completed Scout r
 Select a card in the **Trade Row** to inspect its stats and buy it when affordable. Five shared offers draw from a seeded, finite prototype deck. Explorer costs 2 Trade and can be bought repeatedly. Purchased ships reserve contracted capacity as soon as the order succeeds. The floating queue shows progress until launch, when active capacity increases. The Command Relay card shows its future +10 capacity benefit and is disabled pending construction.
 
 See [Milestone 02 economy rules](docs/MILESTONE_02.md) for the prototype deck, tie ordering, and deployment assumptions.
+
+## Combat playtest
+
+Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers eight repeatable engagements. Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
 
 ## Checks
 
@@ -57,7 +61,7 @@ npm run test:e2e
 | `apps/client` | Vite/React battlefield, Three.js presentation, camera, HUD and touch input |
 | `apps/server` | Node and Colyseus server, room scheduling and addressed player snapshots |
 | `packages/protocol` | Validated command envelope, message names and projection contract |
-| `packages/simulation` | Catalog validation, fixed-tick movement, obstacle routing, fleets, seeded RNG and local adapter |
+| `packages/simulation` | Catalog validation, fixed-tick movement, economy, combat, sensor visibility, seeded RNG and local adapter |
 | `packages/ai` | View-only interface and one probe producer for exercising the local command path |
 | `tests/unit`, `tests/e2e` | Data, simulation, WebSocket integration and browser checks |
 
@@ -66,7 +70,7 @@ npm run test:e2e
 - The map's game coordinates remain unchanged. The terrain schema accepts the old empty list and optional explicit `asteroid_field` records with a center, radius and `blocksMovement` flag. When the list is empty, each mine gets a provisional 155-unit field partway toward the map center. Homeworlds and the stronghold also get temporary circular navigation footprints. Moons, mines, stations and relays are visual landmarks.
 - Ship speed comes from the unit database. Placeholder radius and acceleration derive from hull, and turn rate from ship class. Ships route independently at their own speed to the selected formation’s arrival slots. The commanded destination anchors those slots, with adjustments for obstacles and map boundaries. Changing formations while underway keeps the destination and existing approach waypoints. A new movement order replaces the previous route immediately. Formation spacing and movement constants are provisional.
 - Each ship belongs to at most one named fleet. Adding a ship to another fleet transfers it. Empty fleets remain selectable in the fleet list. Control groups are per-player snapshots of ship IDs and survive selection and fleet edits.
-- Normal projections contain friendly ships and public landmarks. Sensor-based visibility, enemy contact history, multiplayer browser matchmaking and connection recovery belong to later milestones. The local browser demo uses the same validated orders as the room.
+- At Milestone 01, normal projections contained friendly ships and public landmarks. Milestone 03 adds current sensor visibility. Enemy contact history, multiplayer browser matchmaking and connection recovery remain deferred. The local browser demo uses the same validated orders as the room.
 - The current order limit is one accepted command per player per tick with consecutive sequences and a four-tick lookahead. A command scheduled ahead is checked again before execution because fleet membership can change. Fleet edits and movement remain deterministic in player-ID order.
 
 ## Milestone 00 decisions and open design items

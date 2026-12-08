@@ -7,8 +7,14 @@ import { FleetMovement, projectFleet } from './fleets';
 import type { Fleet } from './fleets';
 import { projectShip, spawnShip, spawnShips, stepShips } from './ships';
 import type { Ship } from './ships';
+import { Combat } from './combat';
+import { CombatJournal } from './combat-journal';
+import { spawnSandbox } from './sandbox';
+import type { SandboxSetup } from './sandbox';
+import { weaponRange } from './combat-balance';
 import { Market } from './market';
 import { TradeRoutes } from './trade';
+import type { TradeEvent } from './trade';
 import { tradeAmount, tradeUnits } from './currency';
 import { createSeededRng } from './rng';
 
@@ -21,6 +27,7 @@ interface MatchOptions {
   readonly stress?: boolean;
   readonly autoTrade?: boolean;
   readonly marketUnitIds?: readonly string[];
+  readonly sandbox?: SandboxSetup;
 }
 
 interface ReplayEntry {
@@ -56,17 +63,25 @@ export class Match implements MatchEndpoint {
   private readonly shipById: Map<string, Ship>;
   private readonly market: Market;
   private readonly tradeRoutes: TradeRoutes;
+  private readonly combat: Combat;
+  private readonly journal: CombatJournal | undefined;
+  private raiders: Ship[] = [];
+  private pendingRaid: boolean | null = null;
+  private readonly raidLog: { tick: number; active: boolean }[] = [];
 
   constructor(private readonly options: MatchOptions) {
     this.tickRate = options.catalog.balance.simulation_hz;
     this.field = getBattlefield(options.catalog.map);
-    this.ships = spawnShips(options.catalog, this.field, options.stress ?? false);
+    this.ships = options.sandbox ? spawnSandbox(options.sandbox, options.catalog, this.field)
+      : spawnShips(options.catalog, this.field, options.stress ?? false);
     this.movement = new FleetMovement(this.field);
     this.shipById = new Map(this.ships.map(ship => [ship.id, ship]));
     this.market = new Market(options.catalog, options.seed, options.marketUnitIds);
     this.tradeRoutes = new TradeRoutes(this.field, options.catalog.balance);
-    if (options.autoTrade ?? !options.stress) {
-      for (const ship of this.ships) if (ship.unit.trade_value > 0) this.tradeRoutes.start(ship);
+    this.journal = options.sandbox ? new CombatJournal() : undefined;
+    this.combat = new Combat(this.field, this.ships, options.catalog.balance, this.tradeRoutes, options.sandbox?.authority, this.journal);
+    if (this.autoTrade) {
+      for (const ship of this.ships) if (ship.unit.default_role === 'Trade' && ship.unit.trade_value > 0) this.tradeRoutes.start(ship);
     }
     this.rng = createSeededRng(options.seed);
     const makePlayer = (): RuntimePlayer => ({
@@ -78,6 +93,10 @@ export class Match implements MatchEndpoint {
     this.players = { a: makePlayer(), b: makePlayer() };
   }
 
+  private get autoTrade() {
+    return this.options.autoTrade ?? (this.options.sandbox ? this.options.sandbox.autoTrade ?? false : !this.options.stress);
+  }
+
   submit(playerId: PlayerId, input: unknown): CommandResult {
     const parsed = commandSchema.safeParse(input);
     if (!parsed.success) return { accepted: false, reason: 'malformed' };
@@ -85,6 +104,7 @@ export class Match implements MatchEndpoint {
     const command = parsed.data;
     if (command.playerId !== playerId) return { accepted: false, reason: 'wrong-player' };
     if (command.matchId !== this.options.matchId) return { accepted: false, reason: 'wrong-match' };
+    if (this.combat.finished) return { accepted: false, reason: 'match-ended' };
 
     const player = this.players[playerId];
     if (command.tick < this.tick || command.tick > this.tick + FUTURE_TICK_LIMIT || command.tick < player.lastQueuedTick) {
@@ -106,6 +126,8 @@ export class Match implements MatchEndpoint {
   }
 
   step(): void {
+    if (this.combat.finished) return;
+    if (this.pendingRaid !== null) this.applySandboxRaid(this.pendingRaid);
     const slot = this.pending.get(this.tick);
     if (slot) {
       for (const playerId of PLAYER_IDS) {
@@ -117,38 +139,54 @@ export class Match implements MatchEndpoint {
     }
     stepShips(this.ships, this.field, 1 / this.tickRate);
     this.tick += 1;
+    this.deployReadyShips();
+    this.combat.step(this.tick);
+    if (this.combat.finished) return;
+    const threats = this.combat.tradeThreats();
     for (const ship of this.ships) {
-      const deposit = this.tradeRoutes.step(ship, this.tick);
+      if (ship.combat.disabledAt !== null || !ship.tradeRun) continue;
+      const deposit = this.tradeRoutes.step(ship, this.tick, threats[ship.owner],
+        this.journal ? event => this.recordTradeEvent(ship, event) : undefined);
       if (!deposit) continue;
       const player = this.players[ship.owner];
       player.trade += deposit;
       player.deposits.push({ tick: this.tick, shipId: ship.id, amount: tradeAmount(deposit) });
     }
-    this.deployReadyShips();
   }
 
   getProjection(playerId: PlayerId): PlayerProjection {
     const player = this.players[playerId];
     const balance = this.options.catalog.balance;
     const fleet = this.ships.filter(ship => ship.owner === playerId);
-    const capacityUsed = fleet.reduce((total, ship) => total + ship.capacity, 0);
+    const active = fleet.filter(ship => ship.combat.disabledAt === null);
+    const enemies = this.ships.filter(ship =>
+      ship.owner !== playerId && ship.combat.disabledAt === null && this.combat.visible(playerId, ship.id));
+    const capacityUsed = active.reduce((total, ship) => total + ship.capacity, 0);
     return {
       matchId: this.options.matchId,
       playerId,
       tick: this.tick,
       phase: 'battlefield',
-      ships: fleet.map(projectShip),
+      ships: [...active, ...enemies].map(ship => {
+        const view = projectShip(ship);
+        return ship.owner === playerId ? view : { ...view, cargo: 0, stance: 'defensive', priority: 'balanced', activity: view.moving ? 'moving' : 'idle' };
+      }),
+      disabledShips: fleet.flatMap(ship => ship.combat.disabledAt === null ? [] : [{
+        id: ship.id, unitId: ship.unit.id, tick: ship.combat.disabledAt,
+      }]),
+      combatEffects: this.combat.recentEffects(playerId),
+      outcome: this.combat.outcome(playerId),
       fleets: [...player.fleets.values()].map(projectFleet),
       controlGroups: Object.fromEntries([...player.groups].map(([group, ids]) => [group, [...ids]])),
       activeCapacity: capacityUsed,
-      contractedCapacity: capacityUsed + this.pendingCapacity(player),
+      contractedCapacity: fleet.reduce((total, ship) => total + ship.capacity, 0) + this.pendingCapacity(player),
       market: this.market.projection(),
       deployments: player.deployments.map(deployment => ({ ...deployment })),
       deposits: player.deposits.slice(-16).map(deposit => ({ ...deposit })),
       lastPurchase: player.lastPurchase && { ...player.lastPurchase },
       tickRate: this.tickRate,
       own: {
-        authority: balance.starting_authority,
+        authority: this.combat.authority(playerId),
         trade: tradeAmount(player.trade),
         capacity: balance.starting_capacity,
         nextSequence: player.sequence + 1,
@@ -160,23 +198,69 @@ export class Match implements MatchEndpoint {
 
   /** Local tooling only. The server exclusively sends getProjection(). */
   getDevelopmentShips() {
-    return this.ships.map(projectShip);
+    return this.ships.filter(ship => ship.combat.disabledAt === null).map(projectShip);
+  }
+
+  setSandboxRaid(active: boolean) {
+    if (!this.options.sandbox?.raiders || this.combat.finished || !this.players.a.deposits.length) return false;
+    this.pendingRaid = active;
+    return true;
+  }
+
+  private applySandboxRaid(active: boolean) {
+    this.pendingRaid = null;
+    if (active === (this.raiders.length > 0)) return;
+    if (active) {
+      const fixtures = this.options.sandbox!.raiders!;
+      this.raiders = spawnSandbox({ ships: fixtures }, this.options.catalog, this.field, this.ships, `raid-${this.tick}`);
+      for (const ship of this.raiders) {
+        this.ships.push(ship);
+        this.shipById.set(ship.id, ship);
+      }
+    } else {
+      for (const ship of this.raiders) {
+        this.ships.splice(this.ships.indexOf(ship), 1);
+        this.shipById.delete(ship.id);
+      }
+      this.raiders = [];
+    }
+    this.raidLog.push({ tick: this.tick, active });
+    this.combat.refresh();
+  }
+
+  private recordTradeEvent(ship: Ship, kind: TradeEvent) {
+    this.journal?.record(this.tick, { kind, ship: { id: ship.id, owner: ship.owner, unitId: ship.unit.id } },
+      ship.owner === 'a' || this.combat.visible('a', ship.id));
+  }
+
+  getSandboxLog(reveal: boolean) {
+    return this.journal?.snapshot(reveal) ?? [];
   }
 
   private validateOrder(playerId: PlayerId, order: CommandPayload) {
     const player = this.players[playerId];
     if ('shipIds' in order && (new Set(order.shipIds).size !== order.shipIds.length ||
-        order.shipIds.some(id => this.shipById.get(id)?.owner !== playerId))) return 'invalid-ships';
+        order.shipIds.some(id => {
+          const ship = this.shipById.get(id);
+          return !ship || ship.owner !== playerId || ship.combat.disabledAt !== null;
+        }))) return 'invalid-ships';
     if (order.type === 'purchase') return this.purchaseRejection(playerId, order.offerId);
     if (order.type === 'trade' && order.shipIds.some(id => this.shipById.get(id)!.unit.trade_value <= 0)) {
       return 'not-trade-capable';
     }
     if ('fleetId' in order && !player.fleets.has(order.fleetId)) return 'invalid-fleet';
-    if (order.type === 'move-fleet' && !player.fleets.get(order.fleetId)!.ships.size) return 'invalid-ships';
-    if ('target' in order && (
-      order.target.x < 0 || order.target.x > this.field.width ||
-      order.target.y < 0 || order.target.y > this.field.height
+    if (order.type === 'move-fleet' &&
+        ![...player.fleets.get(order.fleetId)!.ships].some(id => this.shipById.get(id)?.combat.disabledAt === null)) return 'invalid-ships';
+    const spatialOrder = order.type === 'combat' ? order.order : order;
+    if ('target' in spatialOrder && (
+      spatialOrder.target.x < 0 || spatialOrder.target.x > this.field.width ||
+      spatialOrder.target.y < 0 || spatialOrder.target.y > this.field.height
     )) return 'out-of-bounds';
+    if (order.type === 'combat') {
+      if (!this.combat.allows(playerId, order.order) ||
+          (order.order.kind === 'escort' && order.shipIds.includes(order.order.targetId))) return 'invalid-target';
+      if (order.order.kind === 'attack' && !order.shipIds.some(id => weaponRange(this.shipById.get(id)!.unit))) return 'unarmed';
+    }
     if (order.type === 'create-fleet') {
       if (player.fleets.size >= 30) return 'fleet-limit';
       if ([...player.fleets.values()].some(fleet => fleet.name.toLowerCase() === order.name.toLowerCase())) {
@@ -192,9 +276,11 @@ export class Match implements MatchEndpoint {
       for (const id of ids) {
         for (const other of player.fleets.values()) other.ships.delete(id);
         target.ships.add(id);
+        const ship = this.shipById.get(id)!;
+        this.combat.tactics(ship, target.stance, target.priority);
       }
     };
-    const shipsFor = (ids: Iterable<string>) => [...ids].map(id => this.shipById.get(id)!);
+    const shipsFor = (ids: Iterable<string>) => [...ids].map(id => this.shipById.get(id)!).filter(ship => ship.combat.disabledAt === null);
     const manualShips = (ids: Iterable<string>) => {
       const ships = shipsFor(ids);
       for (const ship of ships) this.tradeRoutes.stop(ship);
@@ -203,7 +289,10 @@ export class Match implements MatchEndpoint {
     switch (order.type) {
       case 'trade':
         for (const ship of shipsFor(order.shipIds)) {
-          if (order.enabled) this.tradeRoutes.start(ship);
+          if (order.enabled) {
+            this.combat.mission(ship, 'defend', ship.dock);
+            this.tradeRoutes.start(ship);
+          }
           else if (ship.tradeRun) {
             this.tradeRoutes.stop(ship);
             ship.speed = 0;
@@ -214,15 +303,41 @@ export class Match implements MatchEndpoint {
         player.lastProbe = this.rng();
         break;
       case 'move':
-        this.movement.order(manualShips(order.shipIds), order.target, order.formation);
+      case 'move-fleet': {
+        const ships = manualShips(order.type === 'move' ? order.shipIds : fleet!.ships);
+        if (fleet) fleet.destination = order.target;
+        this.movement.order(ships, order.target, order.type === 'move' ? order.formation : fleet!.formation);
+        for (const ship of ships) this.combat.mission(ship, 'move', order.target);
         break;
-      case 'move-fleet':
-        fleet!.destination = order.target;
-        this.movement.order(manualShips(fleet!.ships), order.target, fleet!.formation);
+      }
+      case 'combat': {
+        const command = order.order;
+        const ships = manualShips(order.shipIds);
+        if ('target' in command) {
+          this.movement.order(ships, command.target, 'formation' in command ? command.formation : 'balanced');
+          for (const ship of ships) this.combat.mission(ship, command.kind, ship.route.at(-1) ?? command.target);
+        } else for (const ship of ships) {
+          if (command.kind === 'attack' && weaponRange(ship.unit) > 0) this.combat.designate(ship, command.targetId);
+          if (command.kind === 'escort') this.combat.escort(ship, command.targetId);
+          if (command.kind === 'hold') {
+            this.combat.mission(ship, 'hold', ship.position);
+            ship.combat.stance = 'hold';
+            ship.route = [];
+            ship.speed = 0;
+          }
+        }
+        break;
+      }
+      case 'tactics':
+      case 'fleet-tactics':
+        if (fleet) { fleet.stance = order.stance; fleet.priority = order.priority; }
+        for (const ship of shipsFor(order.type === 'tactics' ? order.shipIds : fleet!.ships)) {
+          this.combat.tactics(ship, order.stance, order.priority);
+        }
         break;
       case 'create-fleet': {
         const id = `${playerId}-fleet-${player.nextFleet++}`;
-        const created: Fleet = { id, name: order.name, formation: order.formation, ships: new Set(), destination: null };
+        const created: Fleet = { id, name: order.name, formation: order.formation, stance: 'defensive', priority: 'balanced', ships: new Set(), destination: null };
         player.fleets.set(id, created);
         attach(created, order.shipIds);
         break;
@@ -232,12 +347,17 @@ export class Match implements MatchEndpoint {
         else for (const id of order.shipIds) fleet!.ships.delete(id);
         break;
       case 'formation':
-        this.movement.reform(manualShips(order.shipIds), order.formation);
+      case 'fleet-formation': {
+        if (fleet) fleet.formation = order.formation;
+        const ships = manualShips(order.type === 'formation' ? order.shipIds : fleet!.ships);
+        this.movement.reform(ships, order.formation);
+        for (const ship of ships) {
+          if (ship.combat.mission === 'defend' && ship.combat.resumeRoute === null) {
+            ship.combat.anchor = ship.route.at(-1) ?? ship.position;
+          }
+        }
         break;
-      case 'fleet-formation':
-        fleet!.formation = order.formation;
-        this.movement.reform(manualShips(fleet!.ships), order.formation);
-        break;
+      }
       case 'assign-group':
         player.groups.set(order.group, order.shipIds);
         break;
@@ -292,7 +412,7 @@ export class Match implements MatchEndpoint {
         if (!ship) { index += 1; continue; }
         this.ships.push(ship);
         this.shipById.set(ship.id, ship);
-        if (unit.trade_value > 0 && (this.options.autoTrade ?? !this.options.stress)) this.tradeRoutes.start(ship);
+        if (unit.default_role === 'Trade' && unit.trade_value > 0 && this.autoTrade) this.tradeRoutes.start(ship);
         queue.splice(index, 1);
       }
     }
@@ -304,7 +424,9 @@ export class Match implements MatchEndpoint {
       seed: this.options.seed,
       tick: this.tick,
       stress: this.options.stress ?? false,
-      autoTrade: this.options.autoTrade ?? !this.options.stress,
+      autoTrade: this.autoTrade,
+      sandbox: this.options.sandbox,
+      sandboxRaids: this.raidLog.map(event => ({ ...event })),
       marketUnitIds: this.options.marketUnitIds && [...this.options.marketUnitIds],
       commands: this.commandLog.map(({ acceptedAtTick, command }) => ({
         acceptedAtTick,

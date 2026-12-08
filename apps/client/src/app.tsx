@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { FORMATIONS, FORMATION_NAMES } from '@star-realms/protocol';
-import type { Formation, Point } from '@star-realms/protocol';
-import { getBattlefield, loadCatalog } from '@star-realms/simulation';
-import type { Catalog } from '@star-realms/simulation';
+import { FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
+import type { Formation, Point, Stance, TargetPriority, CombatOrder } from '@star-realms/protocol';
+import { combatScenarios, getBattlefield, loadCatalog } from '@star-realms/simulation';
+import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
 import { BattlefieldCamera, ZOOM_LEVELS } from './camera';
 import type { ZoomLevel } from './camera';
 import type { FieldActions, TouchMode } from './controls';
@@ -10,6 +10,7 @@ import { HudTools } from './hud';
 import type { PanelId } from './hud';
 import { TradeRow } from './market';
 import { BattlefieldSession } from './session';
+import { SandboxPanel } from './sandbox-panel';
 
 const FrontierScene = lazy(() => import('./scene'));
 const catalogResult = loadCatalog();
@@ -18,12 +19,35 @@ function timeLabel(seconds: number) {
   return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
 }
 
-function LocalBattlefield({ catalog }: { catalog: Catalog }) {
+const attackModes = [
+  ['attack', 'Attack'], ['attack-move', 'Attack-move'], ['defend', 'Defend'], ['escort', 'Escort'], ['retreat', 'Retreat'],
+] as const;
+const stanceLabel: Record<Stance, string> = { aggressive: 'Aggressive', defensive: 'Defensive', hold: 'Hold Position' };
+const priorityLabel: Record<TargetPriority, string> = { balanced: 'Balanced', ships: 'Ships', structures: 'Structures' };
+
+function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
+  catalog: Catalog;
+  scenario: CombatScenarioId | null;
+  onScenario(value: CombatScenarioId): void;
+  restart(): void;
+}) {
   const field = useMemo(() => getBattlefield(catalog.map), [catalog]);
   const [stress] = useState(() => import.meta.env.DEV && new URLSearchParams(location.search).get('stress') === '1');
-  const [session] = useState(() => new BattlefieldSession(catalog, stress));
-  const [camera] = useState(() => new BattlefieldCamera(field.width, field.height, field.homeworlds.find(home => home.id === 'a')!));
+  const [session] = useState(() => new BattlefieldSession(catalog, stress && !scenario, scenario));
+  const [camera] = useState(() => {
+    const rig = new BattlefieldCamera(field.width, field.height, field.homeworlds.find(home => home.id === 'a')!);
+    if (scenario) {
+      rig.setPreset('cinematic');
+      rig.focus(combatScenarios[scenario].focus);
+      rig.update(1);
+    }
+    return rig;
+  });
   const view = useSyncExternalStore(session.subscribe, session.snapshot);
+  const [reveal, setReveal] = useState(false);
+  const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
+  const inspectedEnemy = scenario && inspectedEnemyId
+    ? session.ships.find(ship => ship.id === inspectedEnemyId && ship.owner !== view.playerId) : undefined;
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [fleetId, setFleetId] = useState('');
   const [activeFleetId, setActiveFleetId] = useState('');
@@ -36,17 +60,22 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches);
   const activeFleet = view.fleets.find(fleet => fleet.id === activeFleetId);
   const referenceFleet = view.fleets.find(fleet => fleet.id === fleetId);
-  const actualSelection = activeFleet?.shipIds ?? selectedIds;
-  const selected = useMemo(() => new Set(actualSelection), [actualSelection]);
-  const selectedShips = view.ships.filter(ship => selected.has(ship.id));
+  const requestedSelection = useMemo(() => new Set(activeFleet?.shipIds ?? selectedIds), [activeFleet, selectedIds]);
+  const friendly = view.ships.filter(ship => ship.owner === view.playerId);
+  const selectedShips = friendly.filter(ship => requestedSelection.has(ship.id));
+  const actualSelection = selectedShips.map(ship => ship.id);
+  const selected = new Set(inspectedEnemy ? [inspectedEnemy.id] : actualSelection);
+  const stance = activeFleet?.stance ?? selectedShips[0]?.stance ?? 'defensive';
+  const priority = activeFleet?.priority ?? selectedShips[0]?.priority ?? 'balanced';
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    const timer = window.setInterval(() => session.advance(performance.now()), session.period);
+    const timer = window.setInterval(() => session.update(performance.now()), session.sandboxClock ? session.period / 2 : session.period);
     return () => window.clearInterval(timer);
   }, [session]);
 
   function select(ids: readonly string[], additive: boolean) {
+    setInspectedEnemyId(null);
     setActiveFleetId('');
     if (!additive) { setSelectedIds(ids); return; }
     const next = new Set(actualSelection);
@@ -56,12 +85,37 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
     setSelectedIds([...next]);
   }
 
-  function move(target: Point) {
-    if (!actualSelection.length || cinematic) return;
+  function combatOrder(order: CombatOrder) {
+    if (!actualSelection.length || view.outcome !== 'playing') return;
     setNotice('');
-    if (activeFleet) session.enqueue({ type: 'move-fleet', fleetId: activeFleet.id, target });
-    else session.enqueue({ type: 'move', shipIds: [...actualSelection], formation, target });
-    if (touchMode === 'move') setTouchMode('pan');
+    session.enqueue({ type: 'combat', shipIds: actualSelection, order });
+  }
+
+  function move(target: Point, targetId?: string) {
+    if (!actualSelection.length || cinematic || view.outcome !== 'playing') return;
+    if (touchMode === 'attack' || touchMode === 'escort') {
+      if (!targetId) {
+        setNotice(touchMode === 'attack' ? 'Choose a visible hostile ship or homeworld.' : 'Choose a friendly ship to escort.');
+        return;
+      }
+      combatOrder({ kind: touchMode, targetId });
+    } else if (touchMode === 'attack-move' || touchMode === 'defend') {
+      combatOrder({ kind: touchMode, target, formation: activeFleet?.formation ?? formation });
+    } else if (touchMode === 'retreat') {
+      combatOrder({ kind: 'retreat', target });
+    } else {
+      setNotice('');
+      if (activeFleet) session.enqueue({ type: 'move-fleet', fleetId: activeFleet.id, target });
+      else session.enqueue({ type: 'move', shipIds: actualSelection, formation, target });
+    }
+    setTouchMode('pan');
+  }
+
+  function changeTactics(nextStance: Stance, nextPriority: TargetPriority) {
+    const values = { stance: nextStance, priority: nextPriority };
+    if (activeFleet) session.enqueue({ type: 'fleet-tactics', fleetId: activeFleet.id, ...values });
+    else if (actualSelection.length) session.enqueue({ type: 'tactics', shipIds: actualSelection, ...values });
+    setNotice('');
   }
 
   function cancel() {
@@ -76,6 +130,12 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
   const actions: FieldActions = {
     selected,
     touchMode,
+    canInspectEnemy: scenario !== null,
+    inspect: id => {
+      if (cinematic || !scenario) return;
+      select([], false);
+      setInspectedEnemyId(id);
+    },
     select: (ids, additive) => { if (!cinematic) select(ids, additive); },
     move,
     assignGroup: group => {
@@ -137,15 +197,22 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                           <span>{selectedShips.some(ship => ship.moving) ? 'Underway' : 'Holding'}</span>
                         </p>
                       )}
+                      {inspected && (
+                        <p className="muted" data-testid="ship-hull">
+                          Hull {Number(inspected.hull.toFixed(2))} / {inspected.maxHull} · {inspected.engagement ? 'Engaging' : stanceLabel[inspected.stance]}
+                        </p>
+                      )}
                       {inspected && tradeSelection.length === 1 && (
                         <p className="muted" aria-label="Ship trade details">
                           {inspected.activity === 'outbound' ? 'Outbound to the safe moon' : inspected.activity === 'loading' ? 'Loading at the safe moon' :
-                            inspected.activity === 'returning' ? 'Returning home' : 'Manual control'}
+                            inspected.activity === 'returning' ? 'Returning home' : inspected.activity === 'evading' ? 'Returning to safety' :
+                              inspected.activity === 'blockaded' ? 'Trade suspended' : inspected.activity === 'rerouting' ? 'Rerouting trade' :
+                              inspected.activity === 'emergency' ? 'Emergency evasion' : inspected.activity === 'trapped' ? 'Trapped · checking escape routes' : 'Manual control'}
                           {' · '}{inspected.cargo} onboard · {(units.get(inspected.unitId)?.trade_value ?? 0) * catalog.balance.ship_trade_multiplier * catalog.balance.route_yield_multipliers.moon} Trade per return
                         </p>
                       )}
                       <div className="button-pair">
-                        <button onClick={() => select(view.ships.map(ship => ship.id), false)}>Select all</button>
+                        <button onClick={() => select(friendly.map(ship => ship.id), false)}>Select all</button>
                         <button disabled={!selectedShips.length} onClick={() => select([], false)}>Clear</button>
                       </div>
                       {tradeSelection.length > 0 && (
@@ -173,10 +240,32 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                         }}>Tap move</button>
                       </div>
                     </section>
+                    <section className="command-section" aria-label="Combat orders">
+                      <h3>Combat orders</h3>
+                      <div className="button-pair">
+                        {attackModes.map(([mode, label]) => (
+                          <button key={mode} disabled={!selectedShips.length || view.outcome !== 'playing'}
+                            aria-pressed={touchMode === mode} onClick={() => { setTouchMode(mode); setPanel(null); }}>{label}</button>
+                        ))}
+                        <button disabled={!selectedShips.length} onClick={() => combatOrder({ kind: 'hold' })}>Hold position</button>
+                      </div>
+                      <label htmlFor="stance">Engagement stance</label>
+                      <select id="stance" value={stance} disabled={!selectedShips.length}
+                        onChange={event => changeTactics(event.target.value as Stance, priority)}>
+                        {STANCES.map(value => <option key={value} value={value}>{stanceLabel[value]}</option>)}
+                      </select>
+                      <label htmlFor="priority">Targeting priority</label>
+                      <select id="priority" value={priority} disabled={!selectedShips.length}
+                        onChange={event => changeTactics(stance, event.target.value as TargetPriority)}>
+                        {TARGET_PRIORITIES.map(value => <option key={value} value={value}>{priorityLabel[value]}</option>)}
+                      </select>
+                      <p className="muted">Disabled ships: {view.disabledShips.length}</p>
+                    </section>
                     <section className="command-section" aria-label="Named fleet management">
                       <label htmlFor="fleet">Named fleets</label>
                       <select id="fleet" value={fleetId} onChange={event => {
                         const id = event.target.value;
+                        setInspectedEnemyId(null);
                         setFleetId(id);
                         setActiveFleetId(id);
                         setSelectedIds([]);
@@ -196,7 +285,10 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                       </form>
                       {referenceFleet && (
                         <div className="button-pair">
-                          <button disabled={!referenceFleet.shipIds.length} onClick={() => setActiveFleetId(referenceFleet.id)}>Select fleet</button>
+                          <button disabled={!referenceFleet.shipIds.length} onClick={() => {
+                            setInspectedEnemyId(null);
+                            setActiveFleetId(referenceFleet.id);
+                          }}>Select fleet</button>
                           <button disabled={!selectedShips.length} onClick={() => {
                             session.enqueue({ type: 'fleet-members', action: 'add', fleetId, shipIds: [...actualSelection] });
                             setNotice('');
@@ -255,11 +347,24 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                     <p className="muted">WASD or middle drag to pan. Scroll to zoom. Q/E rotates. Alt + middle drag tilts. Right-click to move.</p>
                     <p className="muted">Click or drag to select. Shift-click toggles. Ctrl + number assigns a group. Home resets the camera.</p>
                     <button onClick={() => { setNotice(''); session.enqueue({ type: 'probe' }); }}>Run simulation probe</button>
+                    {!scenario && <a href="?sandbox=duel">Open local combat sandbox</a>}
                     <p className="muted" data-testid="simulation-tick">{view.tick}</p>
                     <p className="muted">Catalog validated · {catalog.units.length} designs · {catalog.finiteQuantity} market cards</p>
                   </div>
                 )}
               </HudTools>
+              {scenario && <SandboxPanel scenario={scenario} onScenario={onScenario} restart={restart} session={session}
+                tick={view.tick} reveal={reveal} setReveal={value => {
+                  session.setReveal(value);
+                  setReveal(value);
+                  if (!value && !session.current.ships.some(ship => ship.id === inspectedEnemyId)) setInspectedEnemyId(null);
+                }} inspected={inspectedEnemy} catalog={catalog} units={units} closeInspection={() => setInspectedEnemyId(null)} />}
+              {view.outcome !== 'playing' && (
+                <section className="match-outcome" aria-label="Match result">
+                  <h2>{view.outcome === 'victory' ? 'Victory' : view.outcome === 'defeat' ? 'Defeat' : 'Draw'}</h2>
+                  <button onClick={restart}>Restart match</button>
+                </section>
+              )}
               <div className="field-readout">
                 {deposited > 0 && <p className="deposit-notice" aria-live="polite">+{deposited} Trade deposited</p>}
                 {view.deployments.length > 0 && (
@@ -280,7 +385,8 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
                   </section>
                 )}
                 <p className="selection-readout"><strong data-testid="selected-count">{selectedShips.length}</strong> selected</p>
-                {touchMode !== 'pan' && <p>{touchMode === 'move' ? 'Tap a destination' : 'Tap ships to toggle selection'}</p>}
+                {touchMode !== 'pan' && <p>{touchMode === 'select' ? 'Tap ships to toggle selection' : touchMode === 'attack' ? 'Choose a hostile target' :
+                  touchMode === 'escort' ? 'Choose a friendly ship' : 'Choose a destination'}</p>}
                 {(notice || session.status) && <p role="status">{notice || session.status}</p>}
               </div>
             </>
@@ -296,7 +402,19 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
 }
 
 export function App() {
-  if (catalogResult.success) return <LocalBattlefield catalog={catalogResult.data} />;
+  const [scenario, setScenario] = useState<CombatScenarioId | null>(() => {
+    const value = new URLSearchParams(location.search).get('sandbox');
+    return value && Object.hasOwn(combatScenarios, value) ? value as CombatScenarioId : value ? 'duel' : null;
+  });
+  const [revision, setRevision] = useState(0);
+  if (catalogResult.success) return <LocalBattlefield key={`${scenario ?? 'normal'}-${revision}`}
+    catalog={catalogResult.data} scenario={scenario} restart={() => setRevision(value => value + 1)}
+    onScenario={value => {
+      const url = new URL(location.href);
+      url.searchParams.set('sandbox', value);
+      history.replaceState(null, '', url);
+      setScenario(value);
+    }} />;
   return <main className="shell" role="alert"><h1>Catalog validation failed</h1>
     <ul>{catalogResult.error.issues.map((issue, index) => <li key={index}>{issue.path.join('.')}: {issue.message}</li>)}</ul>
   </main>;

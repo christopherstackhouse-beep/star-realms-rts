@@ -1,0 +1,102 @@
+import type { PlayerId, Point, Stance } from '@star-realms/protocol';
+import type { Battlefield } from './battlefield';
+import type { Catalog } from './catalog';
+import { spawnShip } from './ships';
+import type { Ship } from './ships';
+
+export interface SandboxShip extends Point {
+  readonly owner: PlayerId;
+  readonly unitId: string;
+  readonly stance?: Stance;
+  readonly hull?: number;
+  readonly raid?: boolean;
+}
+export interface SandboxSetup {
+  readonly ships: readonly SandboxShip[];
+  readonly authority?: Partial<Record<PlayerId, number>>;
+  readonly autoTrade?: boolean;
+  readonly raiders?: readonly SandboxShip[];
+}
+
+function squad(owner: PlayerId, unitId: string, x: number, y: number, size: number): SandboxShip[] {
+  return Array.from({ length: size }, (_, index) => ({
+    owner, unitId, x, y: y + (index - (size - 1) / 2) * 38, stance: 'aggressive',
+  }));
+}
+
+export const combatScenarios = {
+  duel: {
+    label: 'Viper duel', description: 'One full-hull Viper per side. Compare equal weapon damage and firing cadence.',
+    focus: { x: 2295, y: 2000 },
+    setup: { ships: [...squad('a', 'viper', 2260, 2000, 1), ...squad('b', 'viper', 2330, 2000, 1)] },
+  },
+  fighters: {
+    label: 'Fighter fleets', description: 'Five Imperial Fighters face five Blob Fighters. Watch target switching as ships fall. The Blob fighters deal more damage per shot.',
+    focus: { x: 2300, y: 1990 },
+    setup: { ships: [...squad('a', 'imperial_fighter', 2225, 1990, 5), ...squad('b', 'blob_fighter', 2375, 1990, 5)] },
+  },
+  mixed: {
+    label: 'Mixed fleets', description: 'Four friendly Scouts trade behind four Vipers. Four hostile Vipers start at full hull with the same range and damage. Watch the Vipers engage as the Scouts divert or suspend trade.',
+    focus: { x: 1030, y: 1810 },
+    setup: { autoTrade: true, ships: [
+      ...squad('a', 'scout', 1050, 1971, 4), ...squad('a', 'viper', 1060, 1790, 4),
+      ...squad('b', 'viper', 1200, 1790, 4),
+    ] },
+  },
+  blob: {
+    label: 'Battle Blob', description: 'One Battle Blob faces seven Imperial Fighters. Compare the Battle Blob’s long range and heavy shots with the fighters’ numbers.',
+    focus: { x: 2370, y: 1975 },
+    setup: { ships: [...squad('a', 'battle_blob', 2230, 1975, 1), ...squad('b', 'imperial_fighter', 2380, 1975, 7)] },
+  },
+  lastStand: {
+    label: 'Explorer Last Stand', description: 'A damaged, unarmed Explorer faces three full-hull Imperial Fighters. The fighters disable it in range of its Last Stand. Reveal the battlefield to inspect the survivors.',
+    focus: { x: 2260, y: 1985 },
+    setup: { ships: [
+      { owner: 'a', unitId: 'explorer', x: 2240, y: 1985, hull: 1.1 },
+      ...squad('b', 'imperial_fighter', 2290, 1985, 3),
+    ] },
+  },
+  tradeRaid: {
+    label: 'Trade Route Raid',
+    description: 'After the first Scout delivery, deploy aggressive Blob Fighters to pursue traders. Watch Scouts evade and fighters acquire new targets. Withdraw the raiders when ready.',
+    focus: { x: 810, y: 1400 },
+    setup: {
+      autoTrade: true,
+      ships: squad('a', 'scout', 835, 2000, 5),
+      raiders: squad('b', 'blob_fighter', 875, 1510, 3).map(ship => ({ ...ship, raid: true })),
+    },
+  },
+  tradeBlockade: {
+    label: 'Trade Route Blockade',
+    description: 'Five Scouts trade with the safe moon. After the first delivery, deploy stationary Blob Fighters to blockade the destination. Withdraw them to watch trade resume.',
+    focus: { x: 810, y: 1400 },
+    setup: {
+      autoTrade: true,
+      ships: squad('a', 'scout', 835, 2000, 5),
+      raiders: squad('b', 'blob_fighter', 800, 1080, 3).map(ship => ({ ...ship, stance: 'hold' as const })),
+    },
+  },
+  siege: {
+    label: 'Homeworld siege', description: 'Two Vipers defend a homeworld starting at 5 Authority against three Battle Blobs. Watch Authority fall and the match end.',
+    focus: { x: 770, y: 2000 },
+    setup: { authority: { a: 5 }, ships: [...squad('a', 'viper', 820, 1970, 2), ...squad('b', 'battle_blob', 915, 2010, 3)] },
+  },
+} satisfies Record<string, { label: string; description: string; focus: Point; setup: SandboxSetup }>;
+
+export type CombatScenarioId = keyof typeof combatScenarios;
+
+export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battlefield, occupied: readonly Ship[] = [], group = 'sandbox') {
+  const ships: Ship[] = [];
+  for (const [index, fixture] of setup.ships.entries()) {
+    const unit = catalog.units.find(item => item.id === fixture.unitId && item.type === 'ship');
+    if (!unit) throw new Error(`Unknown sandbox ship: ${fixture.unitId}`);
+    const ship = spawnShip(`${fixture.owner}-${group}-${index + 1}`, fixture.owner, unit, fixture, field, [...occupied, ...ships]);
+    if (!ship) throw new Error('No safe sandbox berth');
+    ship.combat.stance = fixture.stance ?? 'defensive';
+    ship.combat.hull = Math.max(0.01, Math.min(fixture.hull ?? unit.hull, unit.hull));
+    if (ship.combat.stance === 'hold') ship.combat.mission = 'hold';
+    else if (fixture.raid) ship.combat.mission = 'raid';
+    ships.push(ship);
+  }
+  return ships;
+}
