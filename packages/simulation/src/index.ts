@@ -2,3 +2,5 @@ export { loadCatalog, validateCatalog, type Catalog } from './catalog';
 export { LocalMatchAdapter } from './local';
 export { Match } from './match';
 export { createSeededRng } from './rng';
+export { getBattlefield, type Battlefield } from './battlefield';
+export { formationSlots } from './formations';

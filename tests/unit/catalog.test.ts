@@ -66,6 +66,21 @@ describe('design data validation', () => {
     ]));
   });
 
+  it('accepts legacy empty terrain and validates explicit field extents and IDs', () => {
+    const input = sources();
+    const explicit = {
+      ...input.map,
+      terrain: [{ id: 'outer_belt', x: 1400, y: 740, type: 'asteroid_field', radius: 160, blocksMovement: true }],
+    };
+    expect(validateCatalog({ ...input, map: explicit }).data?.map.terrain).toEqual(explicit.terrain);
+    expect(validateCatalog(input).data?.map.terrain).toEqual([]);
+    const invalid = { ...explicit, terrain: [{ ...explicit.terrain[0], id: 'a', x: 33 }] };
+    const issues = validateCatalog({ ...input, map: invalid }).error?.issues;
+    expect(issues?.map(issue => issue.message)).toEqual(expect.arrayContaining([
+      'Duplicate map entity ID: a', 'Terrain extent is outside map bounds',
+    ]));
+  });
+
   it('rejects invalid timing and divergent map dimensions', () => {
     const input = sources();
     input.balance.visibility_hz = 7;

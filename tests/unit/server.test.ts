@@ -28,7 +28,7 @@ function nextMessage<T>(room: Room, type: string): Promise<T> {
   });
 }
 
-it('runs the same commands headlessly and over Colyseus while isolating each player view', async () => {
+it('runs the same probe and movement headlessly and over Colyseus while isolating each player view', async () => {
   const server = createFoundationServer(ManualFoundationRoom);
   const connections: Room[] = [];
   try {
@@ -50,7 +50,7 @@ it('runs the same commands headlessly and over Colyseus while isolating each pla
     if (!(room instanceof ManualFoundationRoom)) throw new Error('Expected the test foundation room');
 
     const local = new LocalMatchAdapter(new Match({
-      matchId: joinedA.roomId, seed: 42, balance: foundationCatalog().balance,
+      matchId: joinedA.roomId, seed: 42, catalog: foundationCatalog(),
     }));
     expect(initialA).toEqual(local.getProjection('a'));
     expect(initialB).toEqual(local.getProjection('b'));
@@ -88,6 +88,46 @@ it('runs the same commands headlessly and over Colyseus while isolating each pla
     }
     expect(local.getProjection('a').own.lastProbe).not.toBeNull();
     expect(local.getProjection('b').own.lastProbe).toBeNull();
+
+    const beforeMove = local.getProjection('a');
+    const move: Command = {
+      playerId: 'a', matchId: joinedA.roomId, sequence: beforeMove.own.nextSequence, tick: beforeMove.tick,
+      payload: { type: 'move', target: { x: 1510, y: 1886 }, shipIds: ['a-scout-1', 'a-scout-5', 'a-viper-1'], formation: 'balanced' },
+    };
+    const rejected = nextMessage<CommandResult>(joinedB, COMMAND_RESULT_MESSAGE);
+    joinedB.send(COMMAND_MESSAGE, { ...move, playerId: 'b', sequence: 1 });
+    expect(await rejected).toEqual({ accepted: false, reason: 'invalid-ships' });
+    const movementResult = nextMessage<CommandResult>(joinedA, COMMAND_RESULT_MESSAGE);
+    joinedA.send(COMMAND_MESSAGE, move);
+    expect(local.submit('a', move)).toEqual({ accepted: true });
+    expect(await movementResult).toEqual({ accepted: true });
+    for (let step = 0; step < 12; step += 1) {
+      const nextA = nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
+      const nextB = nextMessage<PlayerProjection>(joinedB, PROJECTION_MESSAGE);
+      room.step();
+      local.step();
+      expect(await nextA).toEqual(local.getProjection('a'));
+      expect((await nextB).ships.every(ship => ship.owner === 'b')).toBe(true);
+    }
+    expect(local.getProjection('a').ships[0]!.x).toBeGreaterThan(beforeMove.ships[0]!.x);
+
+    const beforeFormation = local.getProjection('a');
+    const scouts = ['a-scout-2', 'a-scout-3', 'a-scout-4'];
+    const formation: Command = {
+      ...move, sequence: beforeFormation.own.nextSequence, tick: beforeFormation.tick,
+      payload: { type: 'formation', shipIds: scouts, formation: 'wedge' },
+    };
+    const formationResult = nextMessage<CommandResult>(joinedA, COMMAND_RESULT_MESSAGE);
+    joinedA.send(COMMAND_MESSAGE, formation);
+    expect(local.submit('a', formation)).toEqual({ accepted: true });
+    expect(await formationResult).toEqual({ accepted: true });
+    const formedA = nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
+    const formedB = nextMessage<PlayerProjection>(joinedB, PROJECTION_MESSAGE);
+    room.step();
+    local.step();
+    expect(await formedA).toEqual(local.getProjection('a'));
+    expect(await formedB).toEqual(local.getProjection('b'));
+    expect(local.getProjection('a').ships.filter(ship => scouts.includes(ship.id) && ship.moving)).toHaveLength(scouts.length);
 
     await joinedA.leave();
     connections.shift();

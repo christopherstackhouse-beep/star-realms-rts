@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAYER_IDS } from '@star-realms/protocol';
 import balanceSource from '../../../data/balance/BALANCE_CONFIG.json' with { type: 'json' };
 import mapSource from '../../../data/maps/THE_FRONTIER.json' with { type: 'json' };
 import unitSource from '../../../data/units/UNIT_DATABASE.json' with { type: 'json' };
@@ -95,6 +96,11 @@ const balanceSchema = z.strictObject({
 }).readonly();
 
 const positionSchema = z.strictObject({ id, x: nonnegative, y: nonnegative });
+const terrainSchema = positionSchema.extend({
+  type: z.literal('asteroid_field'),
+  radius: positive,
+  blocksMovement: z.boolean(),
+});
 const objectiveSchema = positionSchema.extend({
   type: z.enum(['moon', 'mine', 'relay', 'station', 'stronghold', 'defense_station', 'salvage_field']),
   owner: id.nullable(),
@@ -110,7 +116,7 @@ const mapSchema = z.strictObject({
   height: positive,
   homeworlds: z.array(positionSchema.readonly()).length(2).readonly(),
   objectives: z.array(objectiveSchema.readonly()).readonly(),
-  terrain: z.tuple([]).readonly(),
+  terrain: z.array(terrainSchema.readonly()).readonly(),
   pirate_types: z.record(id, z.strictObject({
     hull: positive, combat: nonnegative, speed: nonnegative, range: nonnegative,
   }).readonly()).readonly(),
@@ -149,7 +155,7 @@ const sourceSchema = z.strictObject({
   if (map.height !== balance.map_height) report(['map', 'height'], 'Map height must match canonical balance');
 
   const mapIds = new Set<string>();
-  for (const group of ['homeworlds', 'objectives'] as const) {
+  for (const group of ['homeworlds', 'objectives', 'terrain'] as const) {
     for (const [index, point] of map[group].entries()) {
       const path = ['map', group, index];
       if (mapIds.has(point.id)) report([...path, 'id'], `Duplicate map entity ID: ${point.id}`);
@@ -159,6 +165,15 @@ const sourceSchema = z.strictObject({
     }
   }
   const owners = new Set(map.homeworlds.map(homeworld => homeworld.id));
+  for (const playerId of PLAYER_IDS) {
+    if (!owners.has(playerId)) report(['map', 'homeworlds'], `Missing homeworld for player ${playerId}`);
+  }
+  for (const [index, field] of map.terrain.entries()) {
+    if (field.x < field.radius || field.y < field.radius ||
+        field.x + field.radius > map.width || field.y + field.radius > map.height) {
+      report(['map', 'terrain', index, 'radius'], 'Terrain extent is outside map bounds');
+    }
+  }
   for (const [index, objective] of map.objectives.entries()) {
     const path = ['map', 'objectives', index];
     if (objective.owner !== null && !owners.has(objective.owner)) {
@@ -168,6 +183,11 @@ const sourceSchema = z.strictObject({
       if (!Object.hasOwn(map.pirate_types, pirate)) {
         report([...path, 'pirates', pirate], `Unknown pirate type: ${pirate}`);
       }
+    }
+  }
+  for (const unit of catalog.units) {
+    if ((unit.id === 'scout' || unit.id === 'viper') && (unit.type !== 'ship' || unit.speed_relative <= 0)) {
+      report(['catalog', 'units'], `${unit.id} must be a ship with positive movement speed`);
     }
   }
   const relay = catalog.units.find(unit => unit.id === 'command_relay');

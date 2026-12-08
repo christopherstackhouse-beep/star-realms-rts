@@ -12,6 +12,10 @@ export class LocalMatchAdapter implements MatchEndpoint {
     return this.match.getProjection(playerId);
   }
 
+  getDevelopmentShips() {
+    return this.match.getDevelopmentShips();
+  }
+
   step() {
     this.match.step();
   }
