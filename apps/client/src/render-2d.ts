@@ -36,7 +36,7 @@ export function drawMinimap(
   for (const area of field.fields) disk(ctx, scale(area), area.radius / field.width * w, '#4e3b3a');
   for (const site of field.objectives) disk(ctx, scale(site), 3.1, MAP_COLORS[site.type]);
   for (const home of field.homeworlds) disk(ctx, scale(home), 5.4, home.id === 'a' ? PLAYER_COLORS.a : PLAYER_COLORS.b);
-  for (const ship of ships) disk(ctx, scale(ship), ship.unitId === 'viper' ? 2.1 : 1.5, PLAYER_COLORS[ship.owner]);
+  for (const ship of ships) disk(ctx, scale(ship), ship.model === 'viper' ? 2.1 : 1.5, PLAYER_COLORS[ship.owner]);
 
   const { width, height } = viewport;
   const corners = [{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }];
@@ -108,9 +108,9 @@ export function createFallbackRenderer(canvas: HTMLCanvasElement, field: Battlef
         const size = Math.max(4.5, 10_000 / rig.distance);
         ctx.beginPath();
         ctx.moveTo(size, 0);
-        ctx.lineTo(-size, -size * (ship.unitId === 'viper' ? 0.95 : 0.44));
+        ctx.lineTo(-size, -size * (ship.model === 'viper' ? 0.95 : 0.44));
         ctx.lineTo(-size * 0.55, 0);
-        ctx.lineTo(-size, size * (ship.unitId === 'viper' ? 0.95 : 0.44));
+        ctx.lineTo(-size, size * (ship.model === 'viper' ? 0.95 : 0.44));
         ctx.closePath();
         ctx.fillStyle = PLAYER_COLORS[ship.owner];
         ctx.fill();

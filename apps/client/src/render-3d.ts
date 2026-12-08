@@ -18,7 +18,7 @@ const SHAPES = {
   viper: [[1.7, 0], [-0.48, -1.08], [-1.08, -1.18], [-0.67, -0.35], [-1.2, 0], [-0.67, 0.35], [-1.08, 1.18], [-0.48, 1.08]],
 };
 
-function outline(unit: ShipProjection['unitId']) {
+function outline(unit: ShipProjection['model']) {
   const shape = new Shape();
   for (const [index, [x, y]] of SHAPES[unit].entries()) {
     if (index === 0) shape.moveTo(x!, y!);
@@ -171,7 +171,7 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
       grid.visible = rig.distance > 1000;
       for (const mesh of dynamic) mesh.count = 0;
       for (const ship of ships) {
-        const batch = batches.get(`${ship.owner}-${ship.unitId}`)!;
+        const batch = batches.get(`${ship.owner}-${ship.model}`)!;
         const mesh = distant ? batch.icons : batch.models;
         const scale = distant ? Math.max(ship.radius, rig.distance * 0.005) : ship.radius;
         at(dummy, ship, 9);

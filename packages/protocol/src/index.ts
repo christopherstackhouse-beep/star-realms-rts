@@ -30,6 +30,8 @@ export const commandSchema = z.strictObject({
   tick: z.int().nonnegative(),
   payload: z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('probe') }),
+    z.strictObject({ type: z.literal('purchase'), offerId: entityId }),
+    z.strictObject({ type: z.literal('trade'), shipIds, enabled: z.boolean() }),
     z.strictObject({ type: z.literal('move'), target: point, shipIds, formation }),
     z.strictObject({ type: z.literal('move-fleet'), target: point, fleetId }),
     z.strictObject({ type: z.literal('create-fleet'), name: z.string().trim().min(1).max(32), shipIds, formation }),
@@ -42,6 +44,8 @@ export const commandSchema = z.strictObject({
 
 export type Command = z.infer<typeof commandSchema>;
 export type CommandPayload = Command['payload'];
+
+export type PurchaseRejection = 'offer-unavailable' | 'insufficient-trade' | 'insufficient-capacity' | 'construction-unavailable';
 
 export type CommandResult =
   | { readonly accepted: true }
@@ -58,7 +62,9 @@ export type CommandResult =
         | 'invalid-fleet'
         | 'out-of-bounds'
         | 'fleet-name-in-use'
-        | 'fleet-limit';
+        | 'fleet-limit'
+        | 'not-trade-capable'
+        | PurchaseRejection;
     };
 
 export interface Point {
@@ -69,7 +75,10 @@ export interface Point {
 export interface ShipProjection extends Point {
   readonly id: string;
   readonly owner: PlayerId;
-  readonly unitId: 'scout' | 'viper';
+  readonly unitId: string;
+  readonly model: 'scout' | 'viper';
+  readonly activity: 'idle' | 'moving' | 'outbound' | 'loading' | 'returning';
+  readonly cargo: number;
   readonly heading: number;
   readonly speed: number;
   readonly radius: number;
@@ -82,6 +91,31 @@ export interface FleetProjection {
   readonly formation: Formation;
   readonly shipIds: readonly string[];
   readonly destination: Point | null;
+}
+
+export interface MarketOffer {
+  readonly id: string;
+  readonly unitId: string;
+}
+
+export interface Deployment {
+  readonly shipId: string;
+  readonly unitId: string;
+  readonly orderedTick: number;
+  readonly readyTick: number;
+}
+
+export interface TradeDeposit {
+  readonly tick: number;
+  readonly shipId: string;
+  readonly amount: number;
+}
+
+export interface PurchaseReceipt {
+  readonly tick: number;
+  readonly sequence: number;
+  readonly offerId: string;
+  readonly result: 'purchased' | PurchaseRejection;
 }
 
 export interface PlayerProjection {
@@ -101,6 +135,13 @@ export interface PlayerProjection {
   readonly ships: readonly ShipProjection[];
   readonly fleets: readonly FleetProjection[];
   readonly controlGroups: Readonly<Partial<Record<number, readonly string[]>>>;
+  readonly market: {
+    readonly slots: readonly (MarketOffer | null)[];
+    readonly remaining: number;
+  };
+  readonly deployments: readonly Deployment[];
+  readonly deposits: readonly TradeDeposit[];
+  readonly lastPurchase: PurchaseReceipt | null;
   readonly activeCapacity: number;
   readonly contractedCapacity: number;
 }

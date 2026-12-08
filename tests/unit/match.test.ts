@@ -5,7 +5,7 @@ import { createSeededRng, loadCatalog, LocalMatchAdapter, Match } from '@star-re
 
 const catalog = loadCatalog();
 if (!catalog.success) throw catalog.error;
-const matchOptions = { matchId: 'test-match', seed: 42, catalog: catalog.data };
+const matchOptions = { matchId: 'test-match', seed: 42, catalog: catalog.data, autoTrade: false };
 const probe: Command = { playerId: 'a', matchId: matchOptions.matchId, sequence: 1, tick: 0, payload: { type: 'probe' } };
 
 describe('headless match', () => {

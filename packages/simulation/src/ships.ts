@@ -3,12 +3,23 @@ import type { PlayerId, Point, ShipProjection } from '@star-realms/protocol';
 import { clamp, clampPoint, distance, turnDelta } from './battlefield';
 import type { Battlefield } from './battlefield';
 import type { Catalog } from './catalog';
+import { tradeAmount } from './currency';
 import { clearSegment } from './navigation';
+
+export type UnitDesign = Catalog['units'][number];
+
+export interface TradeRun {
+  readonly phase: 'outbound' | 'loading' | 'returning';
+  readonly target: Point;
+  readonly readyTick: number;
+  readonly cargo: number;
+}
 
 export interface Ship {
   readonly id: string;
   readonly owner: PlayerId;
-  readonly unitId: ShipProjection['unitId'];
+  readonly unit: UnitDesign;
+  readonly dock: Point;
   readonly radius: number;
   readonly capacity: number;
   readonly maxSpeed: number;
@@ -19,6 +30,7 @@ export interface Ship {
   speed: number;
   route: Point[];
   formationHeading: number | null;
+  tradeRun: TradeRun | null;
 }
 
 export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean) {
@@ -34,33 +46,38 @@ export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean
       const unit = catalog.units.find(item => item.id === unitId)!;
       const column = index % columns;
       const row = Math.floor(index / columns);
-      const radius = 7 + unit.hull * 2;
       const desired = {
         x: home.x + direction * (235 + row * 66),
         y: home.y + direction * (column - (columns - 1) / 2) * 57,
       };
-      const position = spawnPosition(desired, field, radius, ships);
-      ships.push({
-        id: `${owner}-${unitId}-${index < scoutCount ? index + 1 : index - scoutCount + 1}`,
-        owner,
-        unitId,
-        radius,
-        capacity: unit.capacity_used,
-        maxSpeed: unit.speed_relative,
-        acceleration: unit.speed_relative / (0.85 + unit.hull * 0.14),
-        turnRate: unit.ship_class === 'Fighter' ? 2.7 : 2.05,
-        position,
-        heading: direction > 0 ? 0 : Math.PI,
-        speed: 0,
-        route: [],
-        formationHeading: null,
-      });
+      const id = `${owner}-${unitId}-${index < scoutCount ? index + 1 : index - scoutCount + 1}`;
+      const ship = spawnShip(id, owner, unit, desired, field, ships);
+      if (!ship) throw new Error('No safe starting position near the homeworld.');
+      ships.push(ship);
     }
   }
   return ships;
 }
 
-function spawnPosition(desired: Point, field: Battlefield, radius: number, occupied: readonly Ship[]): Point {
+export function spawnShip(
+  id: string, owner: PlayerId, unit: UnitDesign, desired: Point, field: Battlefield, occupied: readonly Ship[],
+): Ship | undefined {
+  const radius = 7 + unit.hull * 2;
+  const position = spawnPosition(desired, field, radius, occupied);
+  if (!position) return;
+  const home = field.homeworlds.find(site => site.id === owner)!;
+  return {
+    id, owner, unit, radius, position, dock: position,
+    capacity: unit.capacity_used,
+    maxSpeed: unit.speed_relative,
+    acceleration: unit.speed_relative / (0.85 + unit.hull * 0.14),
+    turnRate: unit.ship_class === 'Fighter' ? 2.7 : 2.05,
+    heading: home.x < field.width / 2 ? 0 : Math.PI,
+    speed: 0, route: [], formationHeading: null, tradeRun: null,
+  };
+}
+
+function spawnPosition(desired: Point, field: Battlefield, radius: number, occupied: readonly Ship[]): Point | undefined {
   for (let ring = 0; ring <= 16; ring += 1) {
     for (let index = 0; index < (ring === 0 ? 1 : 12); index += 1) {
       const angle = index * Math.PI / 6;
@@ -74,12 +91,14 @@ function spawnPosition(desired: Point, field: Battlefield, radius: number, occup
       }
     }
   }
-  throw new Error('No safe starting position near the homeworld.');
 }
 
 export function projectShip(ship: Ship): ShipProjection {
   return {
-    id: ship.id, owner: ship.owner, unitId: ship.unitId, radius: ship.radius,
+    id: ship.id, owner: ship.owner, unitId: ship.unit.id, radius: ship.radius,
+    model: ship.unit.ship_class === 'Utility' ? 'scout' : 'viper',
+    activity: ship.tradeRun?.phase ?? (ship.route.length ? 'moving' : 'idle'),
+    cargo: tradeAmount(ship.tradeRun?.cargo ?? 0),
     ...ship.position, heading: ship.heading, speed: ship.speed, moving: ship.route.length > 0,
   };
 }

@@ -1,10 +1,16 @@
 import { PLAYER_IDS } from '@star-realms/protocol';
 import { chooseFoundationCommand } from '@star-realms/ai';
-import type { CommandPayload, PlayerProjection, ShipProjection } from '@star-realms/protocol';
+import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
 import type { Catalog } from '@star-realms/simulation';
 
 const PLAYER = 'a';
+const purchaseMessages: Record<PurchaseRejection, string> = {
+  'offer-unavailable': 'This offer has been replaced.',
+  'insufficient-trade': 'Insufficient Trade.',
+  'insufficient-capacity': 'Insufficient contracted capacity.',
+  'construction-unavailable': 'Construction unlocks in Milestone 05.',
+};
 
 export class BattlefieldSession {
   private readonly adapter: LocalMatchAdapter;
@@ -60,7 +66,9 @@ export class BattlefieldSession {
         playerId: PLAYER, matchId: this.current.matchId, tick: this.current.tick,
         sequence: this.current.own.nextSequence, payload: action,
       });
-      this.status = result.accepted ? 'Order received' : `Order rejected · ${result.reason.replaceAll('-', ' ')}`;
+      this.status = result.accepted ? 'Order received' :
+        `Order rejected · ${action.type === 'purchase' && Object.hasOwn(purchaseMessages, result.reason)
+          ? purchaseMessages[result.reason as PurchaseRejection] : result.reason.replaceAll('-', ' ')}`;
       if (result.accepted && 'target' in action) this.lastTarget = action.target;
       probed = result.accepted && action.type === 'probe';
     }
@@ -89,6 +97,10 @@ export class BattlefieldSession {
     this.previous = this.ships;
     this.current = this.adapter.getProjection(PLAYER);
     this.ships = this.visibleShips();
+    const receipt = this.current.lastPurchase;
+    if (receipt?.tick === this.current.tick) {
+      this.status = receipt.result === 'purchased' ? 'Purchased · deployment queued' : purchaseMessages[receipt.result];
+    }
     if (probed && this.current.own.lastProbe !== null) {
       this.status = `Probe processed · ${this.current.own.lastProbe.toString(16).toUpperCase()}`;
     }

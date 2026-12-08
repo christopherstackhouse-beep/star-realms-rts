@@ -89,6 +89,7 @@ test('keeps the canvas and camera fixed as floating panels open, switch and clos
   expect(panel.y + panel.height).toBeLessThan(minimap.y);
   await expectSteadyBattlefield();
   await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Pause auto trade' }).click();
   await expect(page.getByText('Holding')).toBeVisible();
 
   await settings.click();
@@ -181,6 +182,8 @@ test('reorganizes stationary ships directly from the formation panel', async ({ 
   await openBattlefield(page);
   await tool(page, 'Fleet commands').click();
   await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Pause auto trade' }).click();
+  await expect(page.getByText('Holding')).toBeVisible();
   const before = await page.getByTestId('ship-position').textContent();
   await expect(page.getByText('Holding')).toBeVisible();
   await tool(page, 'Fleet formations').click();
@@ -192,8 +195,18 @@ test('reorganizes stationary ships directly from the formation panel', async ({ 
   await expect(page.getByTestId('ship-position')).not.toHaveText(before!);
 });
 
+async function holdStartingScouts(page: Page) {
+  await tool(page, 'Fleet commands').click();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await page.getByRole('button', { name: 'Pause auto trade' }).click();
+  await expect(page.getByText('Holding', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await tool(page, 'Fleet commands').click();
+}
+
 test('selects individual and multiple ships, controls fleets and issues simulated movement', async ({ page }) => {
   await openBattlefield(page);
+  await holdStartingScouts(page);
   const first = await canvasPoint(page, 835, 1886);
   const second = await canvasPoint(page, 835, 1943);
   const selected = page.getByTestId('selected-count');
@@ -262,6 +275,7 @@ test.describe('mobile', () => {
 
   test('taps ships, multi-selects, sends a touch order and pans without browser zoom', async ({ page }) => {
     await openBattlefield(page);
+    await holdStartingScouts(page);
     expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390);
     const first = await canvasPoint(page, 835, 1886);
     await page.touchscreen.tap(first.x, first.y);
