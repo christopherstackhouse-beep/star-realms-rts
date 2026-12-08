@@ -7,6 +7,8 @@ export type TouchMode = 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | '
 export interface FieldActions {
   selected: ReadonlySet<string>;
   touchMode: TouchMode;
+  inspect(shipId: string): void;
+  canInspectEnemy: boolean;
   select(ids: readonly string[], additive: boolean): void;
   move(point: Point, targetId?: string): void;
   assignGroup(group: number): void;
@@ -30,11 +32,11 @@ export function bindFieldControls(
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
   const size = () => ({ w: canvas.clientWidth, h: canvas.clientHeight });
-  const screenShips = (friendly = true) => {
+  const screenShips = (friendly: boolean | null = true) => {
     const { w, h } = size();
     return readRenderedShips()
-      .filter(ship => (ship.owner === session.current.playerId) === friendly)
-      .map(ship => ({ id: ship.id, ...rig.screen(ship, w, h, 7) }))
+      .filter(ship => friendly === null || (ship.owner === session.current.playerId) === friendly)
+      .map(ship => ({ id: ship.id, owner: ship.owner, ...rig.screen(ship, w, h, 7) }))
       .filter(point => point.visible);
   };
   const moveAt = (pixel: Point) => {
@@ -43,7 +45,8 @@ export function bindFieldControls(
     if (!target) return;
     const mode = readActions().touchMode;
     if (mode === 'attack' || mode === 'escort') {
-      const found = screenShips(mode === 'escort').map(ship => ({
+      const contacts = new Set(session.current.ships.map(ship => ship.id));
+      const found = screenShips(mode === 'escort').filter(ship => contacts.has(ship.id)).map(ship => ({
         id: ship.id, distance: Math.hypot(pixel.x - ship.x, pixel.y - ship.y),
       })).sort((a, b) => a.distance - b.distance)[0];
       const home = mode === 'attack' && homeworlds.find(site => site.id !== session.current.playerId &&
@@ -53,9 +56,12 @@ export function bindFieldControls(
     } else readActions().move(target);
   };
   const selectAt = (point: Point, additive: boolean) => {
-    const closest = screenShips().map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
+    const actions = readActions();
+    const closest = screenShips(actions.canInspectEnemy && !additive ? null : true).map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
       .sort((a, b) => a.distance - b.distance)[0];
-    readActions().select(closest && closest.distance <= 20 ? [closest.id] : [], additive);
+    const picked = closest && closest.distance <= 20 ? closest : undefined;
+    if (picked && picked.owner !== session.current.playerId) actions.inspect(picked.id);
+    else actions.select(picked ? [picked.id] : [], additive);
   };
   function panDelta(dx: number, dy: number) {
     const ratio = rig.distance / Math.max(1, canvas.clientHeight) * 0.8;

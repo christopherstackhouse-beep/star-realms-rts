@@ -3,6 +3,7 @@ import type { CombatEffect, CombatOrder, PlayerId, Point, Stance, TargetPriority
 import { clampPoint, distance } from './battlefield';
 import type { Battlefield } from './battlefield';
 import type { Catalog } from './catalog';
+import type { CombatAsset, CombatContribution, CombatJournal } from './combat-journal';
 import { combatBalance as rules, sensorRange, weaponPeriod, weaponRange } from './combat-balance';
 import { findRoute } from './navigation';
 import type { Ship } from './ships';
@@ -17,6 +18,10 @@ const cellSize = 250;
 const tolerance = 1e-8;
 const routeRefresh = 8;
 type ObservedEffect = { effect: CombatEffect; source: string; target: string | null };
+
+const shipAsset = (ship: Ship): CombatAsset => ({ id: ship.id, owner: ship.owner, unitId: ship.unit.id });
+const asset = (entity: Entity): CombatAsset => 'ship' in entity ? shipAsset(entity.ship) :
+  { id: entity.id, owner: entity.owner, unitId: null };
 
 const compareId = (a: Entity, b: Entity) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const point = (value: Point): Point => ({ x: value.x, y: value.y });
@@ -71,7 +76,7 @@ export class Combat {
   constructor(
     private readonly field: Battlefield, private readonly ships: readonly Ship[],
     private readonly balance: Catalog['balance'], private readonly trade: TradeRoutes,
-    homeAuthority?: Partial<Record<PlayerId, number>>,
+    homeAuthority?: Partial<Record<PlayerId, number>>, private readonly journal?: CombatJournal,
   ) {
     const makeHome = (owner: PlayerId): Home => {
       const position = field.homeworlds.find(home => home.id === owner)!;
@@ -195,17 +200,19 @@ export class Combat {
     this.refresh();
     for (const owner of PLAYER_IDS) this.effects[owner] = this.effects[owner].filter(({ effect }) => effect.tick > tick - 14);
     const hits = new Map<Entity, number>();
+    const shots = this.journal ? new Map<Entity, CombatContribution[]>() : undefined;
     for (const ship of this.ships) {
       if (ship.combat.disabledAt !== null) continue;
       if (ship.tradeRun) { this.evade(ship, tick); continue; }
-      this.engage(ship, tick, hits);
+      this.engage(ship, tick, hits, shots);
     }
     // Every ship that was operational at the start of this fire phase gets its
     // shot. Last Stand resolves in subsequent simultaneous waves.
-    let wave = this.damage(hits, tick);
+    let wave = this.damage(hits, tick, 'weapon', shots);
     if (wave.length) this.refresh();
     while (wave.length) {
       const discharge = new Map<Entity, number>();
+      const standHits = this.journal ? new Map<Entity, CombatContribution[]>() : undefined;
       for (const source of wave) {
         if (source.unit.last_stand_damage <= 0) continue;
         const radius = source.unit.last_stand_radius;
@@ -215,14 +222,23 @@ export class Combat {
         if (!targets.length) continue;
         this.emit(tick, 'last-stand', source, source.position, undefined, radius);
         const share = source.unit.last_stand_damage / targets.length;
-        for (const target of targets) discharge.set(target, (discharge.get(target) ?? 0) + share);
+        if (this.journal) {
+          const affected = targets.map(target => ({ target: asset(target), share }));
+          const visibleTargets = affected.filter(entry => this.observed(entry.target));
+          const event = { kind: 'last-stand' as const, source: shipAsset(source) };
+          const full = { ...event, targets: affected, total: source.unit.last_stand_damage };
+          this.journal.record(tick, full, this.observed(source) &&
+            (visibleTargets.length === affected.length ? full : { ...event, targets: visibleTargets }));
+        }
+        for (const target of targets) this.collect(discharge, target, share, source, standHits);
       }
-      wave = this.damage(discharge, tick);
+      wave = this.damage(discharge, tick, 'last-stand', standHits);
       if (wave.length) this.refresh();
     }
     if (this.homes.a.hull === 0 || this.homes.b.hull === 0) {
       this.ended = true;
       this.winner = this.homes.a.hull > 0 ? 'a' : this.homes.b.hull > 0 ? 'b' : null;
+      this.journal?.record(tick, { kind: 'outcome', winner: this.winner }, true);
     }
   }
 
@@ -275,7 +291,7 @@ export class Combat {
       .sort((a, b) => score(a) - score(b) || compareId(a, b))[0];
   }
 
-  private engage(ship: Ship, tick: number, hits: Map<Entity, number>) {
+  private engage(ship: Ship, tick: number, hits: Map<Entity, number>, shots?: Map<Entity, CombatContribution[]>) {
     const state = ship.combat;
     if (state.mission === 'retreat') {
       if (ship.route.length) return;
@@ -319,7 +335,7 @@ export class Combat {
     const period = weaponPeriod(ship.unit, this.balance.simulation_hz);
     state.nextShot = tick + period;
     const damage = ship.unit.combat_value * period / (this.balance.combat_interval_s * this.balance.simulation_hz);
-    hits.set(target, (hits.get(target) ?? 0) + damage);
+    this.collect(hits, target, damage, ship, shots);
     this.emit(tick, 'beam', ship, target.position, target);
   }
 
@@ -351,27 +367,50 @@ export class Combat {
       if (!state.evading) {
         state.evading = true;
         ship.route = this.route(ship, ship.dock);
+        this.journal?.record(tick, { kind: 'trade-evading', ship: shipAsset(ship) }, this.observed(ship));
       }
     } else if (state.evading) {
       state.safeSince ??= tick;
       if (tick - state.safeSince >= Math.ceil(rules.safeSeconds * this.balance.simulation_hz)) {
         state.evading = false;
         this.trade.resume(ship);
+        this.journal?.record(tick, { kind: 'trade-resumed', ship: shipAsset(ship) }, this.observed(ship));
       }
     }
   }
 
-  private damage(hits: Map<Entity, number>, tick: number) {
+  private observed(entity: { readonly id: string; readonly owner: PlayerId }) {
+    return entity.owner === 'a' || this.visible('a', entity.id) || this.deathWitnesses.get(entity.id)?.includes('a') === true;
+  }
+
+  private collect(hits: Map<Entity, number>, target: Entity, amount: number, source: Ship,
+    contributions?: Map<Entity, CombatContribution[]>) {
+    hits.set(target, (hits.get(target) ?? 0) + amount);
+    if (!contributions) return;
+    const list = contributions.get(target) ?? [];
+    list.push({ source: shipAsset(source), amount });
+    contributions.set(target, list);
+  }
+
+  private damage(hits: Map<Entity, number>, tick: number, cause: 'weapon' | 'last-stand',
+    contributions?: Map<Entity, CombatContribution[]>) {
     const disabled: Ship[] = [];
     for (const [target, amount] of [...hits].sort(([a], [b]) => compareId(a, b))) {
-      if ('home' in target) {
-        target.home.hull = this.remainingHull(target.home.hull, amount);
-        continue;
+      if ('ship' in target && target.ship.combat.disabledAt !== null) continue;
+      const health = 'home' in target ? target.home : target.ship.combat;
+      const before = health.hull;
+      health.hull = this.remainingHull(before, amount);
+      const sources = contributions?.get(target);
+      if (sources) {
+        const event = { kind: 'damage' as const, cause, target: asset(target), before, after: health.hull, sources };
+        const visibleSources = sources.filter(hit => hit.source && this.observed(hit.source));
+        const hiddenDamage = sources.reduce((total, hit) => total + (hit.source && this.observed(hit.source) ? 0 : hit.amount), 0);
+        if (hiddenDamage) visibleSources.push({ source: null, amount: hiddenDamage });
+        this.journal?.record(tick, event, this.observed(target) && { ...event, sources: visibleSources });
       }
+      if ('home' in target || health.hull !== 0) continue;
       const ship = target.ship;
-      if (ship.combat.disabledAt !== null) continue;
-      ship.combat.hull = this.remainingHull(ship.combat.hull, amount);
-      if (ship.combat.hull !== 0) continue;
+      this.journal?.record(tick, { kind: 'disabled', ship: shipAsset(ship) }, this.observed(ship));
       this.deathWitnesses.set(ship.id, PLAYER_IDS.filter(player => player === ship.owner || this.visible(player, ship.id)));
       this.emit(tick, 'disabled', ship, ship.position);
       ship.combat.disabledAt = tick;

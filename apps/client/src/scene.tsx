@@ -116,7 +116,9 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         observedAt = now;
         previous = new Map(session.previous.map(ship => [ship.id, ship]));
       }
-      const blend = Math.max(0, Math.min(1, (now - session.updatedAt) / session.period));
+      const clock = session.sandboxClock;
+      const frozen = clock?.paused || (clock && session.current.outcome !== 'playing');
+      const blend = frozen ? 1 : Math.max(0, Math.min(1, (now - session.updatedAt) / session.renderPeriod));
       rendered = session.ships.map(ship => {
         const old = previous.get(ship.id);
         if (!old || (old.x === ship.x && old.y === ship.y && old.heading === ship.heading)) return ship;
@@ -128,7 +130,8 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       if (effectsContext) {
         const tickRate = session.current.tickRate;
         const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
-          session.current.combatEffects, tickRate, universeTick / tickRate + Math.max(0, now - observedAt) / 1000);
+          session.current.combatEffects, tickRate, universeTick / tickRate +
+          (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000));
         if (host!.dataset.healthBars !== String(stats.bars)) host!.dataset.healthBars = String(stats.bars);
         if (host!.dataset.combatEffects !== String(stats.displayed)) host!.dataset.combatEffects = String(stats.displayed);
       }

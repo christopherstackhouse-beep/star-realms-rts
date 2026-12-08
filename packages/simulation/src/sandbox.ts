@@ -24,43 +24,50 @@ function squad(owner: PlayerId, unitId: string, x: number, y: number, size: numb
 
 export const combatScenarios = {
   duel: {
-    label: 'Viper duel', focus: { x: 2295, y: 2000 },
+    label: 'Viper duel', description: 'One full-hull Viper per side. Compare equal weapon damage and firing cadence.',
+    focus: { x: 2295, y: 2000 },
     setup: { ships: [...squad('a', 'viper', 2260, 2000, 1), ...squad('b', 'viper', 2330, 2000, 1)] },
   },
   fighters: {
-    label: 'Fighter fleets', focus: { x: 2300, y: 1990 },
+    label: 'Fighter fleets', description: 'Five Imperial Fighters face five Blob Fighters. Watch target switching as ships fall. The Blob fighters deal more damage per shot.',
+    focus: { x: 2300, y: 1990 },
     setup: { ships: [...squad('a', 'imperial_fighter', 2225, 1990, 5), ...squad('b', 'blob_fighter', 2375, 1990, 5)] },
   },
   mixed: {
-    label: 'Mixed fleets', focus: { x: 950, y: 1740 },
+    label: 'Mixed fleets', description: 'Four friendly Scouts trade behind four Vipers. Four hostile Vipers start at full hull with the same range and damage. Watch the Vipers engage as the Scouts evade.',
+    focus: { x: 1030, y: 1810 },
     setup: { autoTrade: true, ships: [
-      ...squad('a', 'scout', 870, 1920, 4), ...squad('a', 'viper', 1040, 1800, 4),
-      ...squad('b', 'imperial_fighter', 1140, 1750, 4),
+      ...squad('a', 'scout', 935, 1890, 4), ...squad('a', 'viper', 1060, 1790, 4),
+      ...squad('b', 'viper', 1200, 1790, 4),
     ] },
   },
   blob: {
-    label: 'Battle Blob', focus: { x: 2370, y: 1975 },
+    label: 'Battle Blob', description: 'One Battle Blob faces seven Imperial Fighters. Compare the Battle Blob’s long range and heavy shots with the fighters’ numbers.',
+    focus: { x: 2370, y: 1975 },
     setup: { ships: [...squad('a', 'battle_blob', 2230, 1975, 1), ...squad('b', 'imperial_fighter', 2380, 1975, 7)] },
   },
   lastStand: {
-    label: 'Explorer Last Stand', focus: { x: 2260, y: 1985 },
+    label: 'Explorer Last Stand', description: 'A damaged, unarmed Explorer faces three full-hull Imperial Fighters. The fighters disable it in range of its Last Stand. Reveal the battlefield to inspect the survivors.',
+    focus: { x: 2260, y: 1985 },
     setup: { ships: [
       { owner: 'a', unitId: 'explorer', x: 2240, y: 1985, hull: 1.1 },
       ...squad('b', 'imperial_fighter', 2290, 1985, 3),
     ] },
   },
   tradeRaid: {
-    label: 'Trade route raid', focus: { x: 820, y: 1510 },
+    label: 'Trade route raid', description: 'Five unarmed Scouts trade while three Blob Fighters hold position near the route. Watch the Scouts divert when they detect the ambush.',
+    focus: { x: 820, y: 1510 },
     setup: { autoTrade: true, ships: [
       ...squad('a', 'scout', 820, 1930, 5),
       ...squad('b', 'blob_fighter', 960, 1510, 3).map(ship => ({ ...ship, stance: 'hold' as const })),
     ] },
   },
   siege: {
-    label: 'Homeworld siege', focus: { x: 770, y: 2000 },
+    label: 'Homeworld siege', description: 'Two Vipers defend a homeworld starting at 5 Authority against three Battle Blobs. Watch Authority fall and the match end.',
+    focus: { x: 770, y: 2000 },
     setup: { authority: { a: 5 }, ships: [...squad('a', 'viper', 820, 1970, 2), ...squad('b', 'battle_blob', 915, 2010, 3)] },
   },
-} satisfies Record<string, { label: string; focus: Point; setup: SandboxSetup }>;
+} satisfies Record<string, { label: string; description: string; focus: Point; setup: SandboxSetup }>;
 
 export type CombatScenarioId = keyof typeof combatScenarios;
 

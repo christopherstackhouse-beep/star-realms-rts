@@ -1,0 +1,112 @@
+import { useState } from 'react';
+import { combatScenarios, sensorRange, weaponPeriod, weaponRange } from '@star-realms/simulation';
+import type { Catalog, CombatAsset, CombatLogEntry, CombatScenarioId } from '@star-realms/simulation';
+import type { ShipProjection } from '@star-realms/protocol';
+import { SANDBOX_SPEEDS } from './sandbox-clock';
+import type { SandboxSpeed } from './sandbox-clock';
+import type { BattlefieldSession } from './session';
+
+const format = (value: number) => Number(value.toFixed(4));
+
+function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: CombatAsset): string }) {
+  if (entry.kind === 'damage') {
+    const durability = entry.target.unitId ? 'Hull' : 'Authority';
+    return <>
+      <strong>{entry.cause === 'weapon' ? 'Weapon damage' : 'Last Stand damage'}</strong>
+      <div>{name(entry.target)} lost {format(entry.before - entry.after)}. {durability} {format(entry.before)} → {format(entry.after)}.</div>
+      <div>{entry.sources.map(hit => `${hit.source ? name(hit.source) : 'Unseen attackers'} (${format(hit.amount)})`).join(' · ')} incoming</div>
+    </>;
+  }
+  if (entry.kind === 'last-stand') return <>
+    <strong>Last Stand · {name(entry.source)}</strong>
+    {entry.total !== undefined && <div>{format(entry.total)} total damage assigned</div>}
+    <div>{entry.targets.length > 0
+      ? `${entry.targets.map(({ target, share }) => `${name(target)} (${format(share)})`).join(' · ')} assigned`
+      : 'Targets outside sensor coverage'}</div>
+  </>;
+  if (entry.kind === 'outcome') return <strong>{entry.winner === null ? 'Draw' : entry.winner === 'a' ? 'Victory' : 'Defeat'}</strong>;
+  return <><strong>{entry.kind === 'disabled' ? 'Disabled' : entry.kind === 'trade-evading' ? 'Trade evasion' : 'Trade resumed'}</strong> · {name(entry.ship)}</>;
+}
+
+export function SandboxPanel({ scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+  scenario: CombatScenarioId;
+  onScenario(value: CombatScenarioId): void;
+  restart(): void;
+  session: BattlefieldSession;
+  tick: number;
+  reveal: boolean;
+  setReveal(value: boolean): void;
+  inspected: ShipProjection | undefined;
+  catalog: Catalog;
+  units: ReadonlyMap<string, Catalog['units'][number]>;
+  closeInspection(): void;
+}) {
+  const clock = session.sandboxClock!;
+  const [paused, setPaused] = useState(clock.paused);
+  const [speed, setSpeed] = useState(clock.speed);
+  const [showLog, setShowLog] = useState(false);
+  const rate = session.current.tickRate;
+  const unit = inspected && units.get(inspected.unitId);
+  const name = (asset: CombatAsset) => asset.unitId
+    ? `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} ${units.get(asset.unitId)?.name ?? asset.unitId} (${asset.id.split('-').at(-1)})`
+    : `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} homeworld`;
+  const finished = session.current.outcome !== 'playing';
+  const entries = showLog ? session.getSandboxLog() : [];
+
+  return <div className="sandbox-overlays">
+    <section className="sandbox-controls" aria-label="Local combat sandbox">
+      <label htmlFor="scenario">Local combat sandbox</label>
+      <select id="scenario" value={scenario} onChange={event => onScenario(event.target.value as CombatScenarioId)}>
+        {(Object.keys(combatScenarios) as CombatScenarioId[]).map(id =>
+          <option key={id} value={id}>{combatScenarios[id].label}</option>)}
+      </select>
+      <p className="muted">{combatScenarios[scenario].description}</p>
+      <div className="sandbox-playback" aria-label="Simulation controls">
+        <button disabled={finished} onClick={() => {
+          session.setSandboxPaused(!paused);
+          setPaused(!paused);
+        }}>{paused ? 'Resume' : 'Pause'}</button>
+        <label className="sandbox-speed">Speed
+          <select value={speed} onChange={event => {
+            const next = Number(event.target.value) as SandboxSpeed;
+            clock.setSpeed(next, performance.now());
+            setSpeed(next);
+          }}>
+            {SANDBOX_SPEEDS.map(value => <option key={value} value={value}>{value}×</option>)}
+          </select>
+        </label>
+        <button disabled={!paused || finished} onClick={() => session.advanceSecond()}>Advance 1 second</button>
+        <span role="timer" aria-label="Simulation time">{(tick / rate).toFixed(2)} s</span>
+      </div>
+      <label className="sandbox-reveal"><input type="checkbox" checked={reveal}
+        onChange={event => setReveal(event.target.checked)} /> Reveal Battlefield</label>
+      <div className="button-pair">
+        <button onClick={restart}>Reset scenario</button>
+        <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>
+      </div>
+      <a href="?">Leave sandbox</a>
+    </section>
+    {inspected && unit && (
+      <section className="sandbox-controls" aria-label="Enemy ship inspection">
+        <div className="sandbox-heading"><h3>{unit.name}</h3><button onClick={closeInspection} aria-label="Close enemy inspection">×</button></div>
+        <p>Hostile ship · Read-only</p>
+        <p data-testid="enemy-hull">Hull {format(inspected.hull)} / {inspected.maxHull}</p>
+        {weaponRange(unit) > 0
+          ? <p>{unit.combat_value} damage per {catalog.balance.combat_interval_s}s · range {weaponRange(unit)} · fires every {weaponPeriod(unit, rate) / rate}s</p>
+          : <p>Unarmed</p>}
+        <p>Sensors {sensorRange(unit)}{unit.last_stand_damage > 0 &&
+          ` · Last Stand ${unit.last_stand_damage} in a ${unit.last_stand_radius}-unit radius`}</p>
+      </section>
+    )}
+    {showLog && (
+      <section className="sandbox-controls" aria-label="Combat log entries">
+        {entries.length === 0 ? <p className="muted">No combat events yet.</p> :
+          <ol className="combat-log" tabIndex={0} aria-label="Combat history">
+            {[...entries].reverse().map(entry => (
+              <li key={entry.id}><time>{(entry.tick / rate).toFixed(2)} s</time><div><CombatEvent entry={entry} name={name} /></div></li>
+            ))}
+          </ol>}
+      </section>
+    )}
+  </div>;
+}

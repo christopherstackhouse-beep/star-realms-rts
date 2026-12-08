@@ -39,7 +39,9 @@ it('runs the same movement and economy over Colyseus while isolating each player
 
     expect(await (await fetch(`${url}/health`)).json()).toEqual({ status: 'ok', catalogUnits: 50, tickRate: 20 });
 
-    const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, { playerId: 'b', sandbox: { ships: [], authority: { a: 1 } } });
+    const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, {
+      playerId: 'b', sandbox: { ships: [], authority: { a: 1 } }, revealBattlefield: true, paused: true, speed: 2,
+    });
     connections.push(joinedA);
     const initialA = await nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
     const joinedB = await new Client(url).joinById(joinedA.roomId);

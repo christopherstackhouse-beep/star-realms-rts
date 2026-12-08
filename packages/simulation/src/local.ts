@@ -16,6 +16,10 @@ export class LocalMatchAdapter implements MatchEndpoint {
     return this.match.getDevelopmentShips();
   }
 
+  getSandboxLog(reveal: boolean) {
+    return this.match.getSandboxLog(reveal);
+  }
+
   step() {
     this.match.step();
   }

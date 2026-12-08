@@ -40,7 +40,13 @@ Open **Settings → Local combat sandbox** or append `?sandbox=duel` to the clie
 | Trade route under attack | `?sandbox=tradeRaid` |
 | Homeworld siege | `?sandbox=siege` |
 
-Scenarios instantiate an independent local simulation. Authoritative rooms have no sandbox commands and ignore client-provided scenario options.
+Scenarios instantiate an independent local simulation. Each opens paused at 1× with a description of its starting fleets and the behavior to watch. **Resume** and **Pause** control playback. Choose 0.25×, 0.5×, 1× or 2×, or use **Advance 1 second** to process 20 fixed ticks while paused. A match that ends during a step stops on its final tick. The camera and inspection remain available while paused. Orders entered while paused are queued until simulation advances.
+
+Select an enemy to inspect its hull and combat stats. **Reveal Battlefield** displays all operational ships, including the three surviving fighters after the Explorer's Last Stand. Inspection is read-only. Sensors and command validation still use normal fog rules. The mixed scenario pairs four full-hull Vipers on each side, with four friendly Scouts still running automatic trade.
+
+Expand **Combat event log** to see up to the latest 200 simulation events, newest first. Weapon hits and Last Stand waves each resolve as a batch per target. A damage entry shows actual hull or Authority loss from that batch and lists the incoming contributions. Incoming damage can exceed the remaining hull when a target is disabled. Last Stand activation separately lists the assigned share for each target. With reveal off, the log omits events on hidden targets and groups hidden attackers into an anonymous contribution. Toggle reveal on to see the complete retained sandbox history. Combat effects continue to use the normal, sensor-filtered event projection. Reset restores tick zero, default controls and an empty log.
+
+Authoritative rooms have no sandbox controls or journal and ignore client-provided scenario options.
 
 ## Performance measurement
 

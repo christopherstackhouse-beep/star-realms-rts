@@ -8,6 +8,7 @@ import type { Fleet } from './fleets';
 import { projectShip, spawnShip, spawnShips, stepShips } from './ships';
 import type { Ship } from './ships';
 import { Combat } from './combat';
+import { CombatJournal } from './combat-journal';
 import { spawnSandbox } from './sandbox';
 import type { SandboxSetup } from './sandbox';
 import { weaponRange } from './combat-balance';
@@ -62,6 +63,7 @@ export class Match implements MatchEndpoint {
   private readonly market: Market;
   private readonly tradeRoutes: TradeRoutes;
   private readonly combat: Combat;
+  private readonly journal: CombatJournal | undefined;
 
   constructor(private readonly options: MatchOptions) {
     this.tickRate = options.catalog.balance.simulation_hz;
@@ -72,7 +74,8 @@ export class Match implements MatchEndpoint {
     this.shipById = new Map(this.ships.map(ship => [ship.id, ship]));
     this.market = new Market(options.catalog, options.seed, options.marketUnitIds);
     this.tradeRoutes = new TradeRoutes(this.field, options.catalog.balance);
-    this.combat = new Combat(this.field, this.ships, options.catalog.balance, this.tradeRoutes, options.sandbox?.authority);
+    this.journal = options.sandbox ? new CombatJournal() : undefined;
+    this.combat = new Combat(this.field, this.ships, options.catalog.balance, this.tradeRoutes, options.sandbox?.authority, this.journal);
     if (this.autoTrade) {
       for (const ship of this.ships) if (ship.unit.default_role === 'Trade' && ship.unit.trade_value > 0) this.tradeRoutes.start(ship);
     }
@@ -189,6 +192,10 @@ export class Match implements MatchEndpoint {
   /** Local tooling only. The server exclusively sends getProjection(). */
   getDevelopmentShips() {
     return this.ships.filter(ship => ship.combat.disabledAt === null).map(projectShip);
+  }
+
+  getSandboxLog(reveal: boolean) {
+    return this.journal?.snapshot(reveal) ?? [];
   }
 
   private validateOrder(playerId: PlayerId, order: CommandPayload) {

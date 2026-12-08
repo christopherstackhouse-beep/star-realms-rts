@@ -10,6 +10,7 @@ import { HudTools } from './hud';
 import type { PanelId } from './hud';
 import { TradeRow } from './market';
 import { BattlefieldSession } from './session';
+import { SandboxPanel } from './sandbox-panel';
 
 const FrontierScene = lazy(() => import('./scene'));
 const catalogResult = loadCatalog();
@@ -43,6 +44,10 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
     return rig;
   });
   const view = useSyncExternalStore(session.subscribe, session.snapshot);
+  const [reveal, setReveal] = useState(false);
+  const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
+  const inspectedEnemy = scenario && inspectedEnemyId
+    ? session.ships.find(ship => ship.id === inspectedEnemyId && ship.owner !== view.playerId) : undefined;
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
   const [fleetId, setFleetId] = useState('');
   const [activeFleetId, setActiveFleetId] = useState('');
@@ -59,17 +64,18 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const friendly = view.ships.filter(ship => ship.owner === view.playerId);
   const selectedShips = friendly.filter(ship => requestedSelection.has(ship.id));
   const actualSelection = selectedShips.map(ship => ship.id);
-  const selected = new Set(actualSelection);
+  const selected = new Set(inspectedEnemy ? [inspectedEnemy.id] : actualSelection);
   const stance = activeFleet?.stance ?? selectedShips[0]?.stance ?? 'defensive';
   const priority = activeFleet?.priority ?? selectedShips[0]?.priority ?? 'balanced';
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    const timer = window.setInterval(() => session.advance(performance.now()), session.period);
+    const timer = window.setInterval(() => session.update(performance.now()), session.sandboxClock ? session.period / 2 : session.period);
     return () => window.clearInterval(timer);
   }, [session]);
 
   function select(ids: readonly string[], additive: boolean) {
+    setInspectedEnemyId(null);
     setActiveFleetId('');
     if (!additive) { setSelectedIds(ids); return; }
     const next = new Set(actualSelection);
@@ -124,6 +130,12 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const actions: FieldActions = {
     selected,
     touchMode,
+    canInspectEnemy: scenario !== null,
+    inspect: id => {
+      if (cinematic || !scenario) return;
+      select([], false);
+      setInspectedEnemyId(id);
+    },
     select: (ids, additive) => { if (!cinematic) select(ids, additive); },
     move,
     assignGroup: group => {
@@ -251,6 +263,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                       <label htmlFor="fleet">Named fleets</label>
                       <select id="fleet" value={fleetId} onChange={event => {
                         const id = event.target.value;
+                        setInspectedEnemyId(null);
                         setFleetId(id);
                         setActiveFleetId(id);
                         setSelectedIds([]);
@@ -270,7 +283,10 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                       </form>
                       {referenceFleet && (
                         <div className="button-pair">
-                          <button disabled={!referenceFleet.shipIds.length} onClick={() => setActiveFleetId(referenceFleet.id)}>Select fleet</button>
+                          <button disabled={!referenceFleet.shipIds.length} onClick={() => {
+                            setInspectedEnemyId(null);
+                            setActiveFleetId(referenceFleet.id);
+                          }}>Select fleet</button>
                           <button disabled={!selectedShips.length} onClick={() => {
                             session.enqueue({ type: 'fleet-members', action: 'add', fleetId, shipIds: [...actualSelection] });
                             setNotice('');
@@ -335,16 +351,12 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                   </div>
                 )}
               </HudTools>
-              {scenario && (
-                <section className="sandbox-controls" aria-label="Local combat sandbox">
-                  <label htmlFor="scenario">Local combat sandbox</label>
-                  <select id="scenario" value={scenario} onChange={event => onScenario(event.target.value as CombatScenarioId)}>
-                    {(Object.keys(combatScenarios) as CombatScenarioId[]).map(id =>
-                      <option key={id} value={id}>{combatScenarios[id].label}</option>)}
-                  </select>
-                  <div className="button-pair"><button onClick={restart}>Reset scenario</button><a href="?">Leave sandbox</a></div>
-                </section>
-              )}
+              {scenario && <SandboxPanel scenario={scenario} onScenario={onScenario} restart={restart} session={session}
+                tick={view.tick} reveal={reveal} setReveal={value => {
+                  session.setReveal(value);
+                  setReveal(value);
+                  if (!value && !session.current.ships.some(ship => ship.id === inspectedEnemyId)) setInspectedEnemyId(null);
+                }} inspected={inspectedEnemy} catalog={catalog} units={units} closeInspection={() => setInspectedEnemyId(null)} />}
               {view.outcome !== 'playing' && (
                 <section className="match-outcome" aria-label="Match result">
                   <h2>{view.outcome === 'victory' ? 'Victory' : view.outcome === 'defeat' ? 'Defeat' : 'Draw'}</h2>
