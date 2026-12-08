@@ -1,6 +1,20 @@
 # UI and controls
-Cinematic battlefield with familiar Star Realms faction colors and compact cards. Permanent desktop five-slot Trade Row plus Explorer and Command Relay; original artwork via private local asset override, placeholder fallback. Hover/tap expands cost, stats, ability and deployment details. Top HUD Trade, Authority, capacity (active and contracted when relevant), match timer; minimap bottom left; contextual fleet commands; collapsible repair/ready reserve queue; reconstruction notifications and placement preview. Objective icons show ownership, benefit and capture progress. Clear errors for insufficient Trade/capacity or invalid placement.
+Cinematic battlefield with familiar Star Realms faction colors and compact cards. Permanent five-slot Trade Row plus Explorer and Command Relay; original artwork via private local asset override, placeholder fallback. Hover/tap expands cost, stats, ability and deployment details. Top HUD Trade, Authority, capacity (active and contracted when relevant), match timer; minimap bottom left; contextual fleet commands; collapsible repair/ready reserve queue; reconstruction notifications and placement preview. Objective icons show ownership, benefit and capture progress. Clear errors for insufficient Trade/capacity or invalid placement.
 
 Camera: pan, zoom, rotate and tilt; gameplay remains planar. Strategic icons at distance, models at command and cinematic zoom. Cinematic HUD toggle with obvious exit. Desktop box selection, right-click orders, shift waypoints, numbered groups. Named persistent fleets retain rally point, stance, formation and orders; recovered ships automatically reintegrate. Mobile landscape-first touch selection, pinch zoom, gesture-safe camera controls and collapsible panels; no desktop-only hover requirement. Do not let browser back gestures or scroll steal game controls. AI mode pause, 0.5x, 1x, 2x; multiplayer fixed 1x.
 
 Audio: music, effects and command advisor volume independently adjustable. Advisor critical homeworld attack and capacity loss immediately, tactical alerts throttled, trade attacks grouped, routine recovery visual by default. Audio unlock on user gesture; captions for essential notifications. No protected voice/audio assets without permission.
+
+## Milestone 01 floating HUD
+
+The battlefield fills the viewport above the Trade Row. The Trade Row is the sole dedicated strip, with five shared marketplace placeholders followed by Explorer and Command Relay. Keep the slots available for future compact cards and private artwork overrides. Purchases remain inactive in Milestone 01.
+
+Float Trade, Authority, active and contracted capacity, and match time along the top. Float the navigable minimap at the lower left, directly above the Trade Row. Passive labels and readouts allow pointer input through to the battlefield.
+
+Use a vertical icon toolbar at the upper left for fleet commands and named fleets, formations, camera, and settings. Reserve positions for recovery, construction, and strategic objectives. Desktop icons are 17 pixels in 30-pixel targets with 4-pixel gaps. Use descriptive tooltips and accessible names, and enlarge the targets on touch screens.
+
+Start with every panel collapsed. Each panel opens directly to the right of its toolbar icon. Toggle it from the same icon or dismiss it with its close button. Opening a different tool replaces the active panel. Panel changes preserve the canvas size, camera aspect ratio, and view. The toolbar and panel can scroll in short viewports and end above the minimap. Touch selection and movement modes close the fleet panel so the next tap can reach the battlefield.
+
+Cinematic mode hides the toolbar, panels, resources, minimap, and Trade Row. Keep the explicit exit button and Escape shortcut.
+
+Applying a formation issues an order immediately, including when selected ships are stationary or the pattern is already highlighted. Ships assemble before moving together and regroup as clearance allows. The battlefield handles wheel input and browser-reported trackpad pinch as camera input while the pointer is over it. Ordinary scrolling within HUD panels continues to scroll those panels.

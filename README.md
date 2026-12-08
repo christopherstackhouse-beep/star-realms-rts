@@ -20,14 +20,14 @@ Open `http://localhost:5173` to play the local battlefield. The Colyseus server 
 
 | Action | Desktop | Touch |
 | --- | --- | --- |
-| Pan, zoom and turn | WASD or middle drag to pan, wheel to zoom, Q/E to rotate, Alt + middle drag or Alt + wheel to tilt | Drag to pan, pinch to zoom, use the distance presets for tilt and distance |
+| Pan, zoom and turn | WASD or middle drag to pan, wheel or supported trackpad pinch to zoom, Q/E to rotate, Alt + middle drag or Alt + wheel to tilt | Drag to pan, pinch to zoom, use the distance presets for tilt and distance |
 | Select | Click one ship, Shift-click to toggle, or drag a box | Tap a ship, or use **Multi-select** and tap ships to toggle them |
 | Move | Right-click a destination | Select ships, choose **Tap move**, and tap the destination |
-| Fleets and formations | Create a named fleet from a selection, choose it in **Named fleets**, and set its formation. **Add selected** and **Remove selected** update membership. Orders from **Select fleet** use its membership. | The same controls work by tapping |
+| Fleets and formations | Create a named fleet from a selection, choose it in **Named fleets**, and apply any pattern in **Fleet formations**. Selecting a pattern reorganizes the current selection even while holding position. **Add selected** and **Remove selected** update membership. Orders from **Select fleet** use its membership. | The same controls work by tapping |
 | Control groups | Ctrl + 0–9 assigns the current selection. Press the number again to recall it. The HUD also shows buttons for assigned groups. | Tap an assigned group button |
 | Camera shortcuts | Home or **Homeworld** returns to your starting fleet. Click the minimap to pan there. **Hide HUD** enters cinematic mode. **Exit cinematic** or Esc restores the interface. | Tap **Homeworld**, the minimap, or the cinematic buttons |
 
-In Vite development mode, open **Settings and controls** and enable **Show both sides (local dev)** to inspect both fleets. Add `?stress=1` to start with 200 ships and automatically order both sides to move after two simulation seconds. The development display reports rendered FPS, configured tick rate, visible entity count and the longest simulation step. The production client omits these controls, and the room sends only the addressed player's ships.
+The upper-left toolbar opens the **Fleet commands**, **Fleet formations**, **Camera controls**, and **Settings** panels. In Vite development mode, open **Settings** and enable **Show both sides (local dev)** to inspect both fleets. Add `?stress=1` to start with 200 ships and automatically order both sides to move after two simulation seconds. The development display reports rendered FPS, configured tick rate, visible entity count and the longest simulation step. The production client omits these controls, and the room sends only the addressed player's ships.
 
 ## Checks
 
@@ -56,7 +56,7 @@ npm run test:e2e
 ## Milestone 01 implementation assumptions
 
 - The map's game coordinates remain unchanged. The terrain schema accepts the old empty list and optional explicit `asteroid_field` records with a center, radius and `blocksMovement` flag. When the list is empty, each mine gets a provisional 155-unit field partway toward the map center. Homeworlds and the stronghold also get temporary circular navigation footprints. Moons, mines, stations and relays are visual landmarks.
-- Ship speed comes from the unit database. Placeholder radius and acceleration derive from hull, and turn rate from ship class. Formations generate destination slots, use a shared speed limit, and regroup at arrival. Obstacles can make ships take different routes, and a blocked formation destination may shift to the nearby perimeter. Formation spacing and movement constants are provisional.
+- Ship speed comes from the unit database. Placeholder radius and acceleration derive from hull, and turn rate from ship class. Ships assemble into the chosen pattern and travel at the slowest member’s speed. Shared route legs keep the formation together where there is room. If the full formation cannot fit, ships can take separate paths and regroup into their assigned slots. A blocked formation destination may shift to the nearby perimeter. Formation spacing and movement constants are provisional.
 - Each ship belongs to at most one named fleet. Adding a ship to another fleet transfers it. Empty fleets remain selectable in the fleet list. Control groups are per-player snapshots of ship IDs and survive selection and fleet edits.
 - Normal projections contain friendly ships and public landmarks. Sensor-based visibility, enemy contact history, multiplayer browser matchmaking and connection recovery belong to later milestones. The local browser demo uses the same validated orders as the room.
 - The current order limit is one accepted command per player per tick with consecutive sequences and a four-tick lookahead. A command scheduled ahead is checked again before execution because fleet membership can change. Fleet edits and movement remain deterministic in player-ID order.

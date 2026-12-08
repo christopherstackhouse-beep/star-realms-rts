@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { BattlefieldCamera } from '../../apps/client/src/camera';
 
 const battlefield = (page: Page) => page.getByRole('region', { name: 'The Frontier battlefield' });
+const tool = (page: Page, name: string) => page.getByRole('navigation', { name: 'Battlefield toolbar' }).getByRole('button', { name, exact: true });
 const surface = (page: Page) => page.locator('canvas[aria-label="Battlefield controls"]');
 
 async function cameraValue(page: Page, key: string) {
@@ -39,12 +40,71 @@ test('renders the built Frontier and preserves the Milestone 00 local probe', as
   await expect(page.getByRole('heading', { name: 'The Frontier' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Trade Row' }).getByRole('listitem')).toHaveCount(5);
   await expect(page.getByText('Development performance')).toHaveCount(0);
-  await page.getByText('Settings and controls', { exact: true }).click();
+  await tool(page, 'Settings').click();
   await expect(page.getByText('Catalog validated · 50 designs · 80 market cards')).toBeVisible();
   await expect(page.getByTestId('simulation-tick')).toHaveText(/^[1-9]\d*$/);
   await page.getByRole('button', { name: 'Run simulation probe' }).click();
   await expect(page.getByRole('status')).toHaveText(/^Probe processed · [0-9A-F]+$/);
   expect(errors).toEqual([]);
+});
+
+test('keeps the canvas and camera fixed as floating panels open, switch and close', async ({ page }) => {
+  await openBattlefield(page);
+  const frame = (await surface(page).boundingBox())!;
+  const viewport = page.viewportSize()!;
+  const trade = (await page.getByRole('region', { name: 'Trade Row' }).boundingBox())!;
+  const minimap = (await page.getByRole('button', { name: 'Navigate minimap' }).boundingBox())!;
+  const fleet = tool(page, 'Fleet commands');
+  const settings = tool(page, 'Settings');
+  const fleetIcon = (await fleet.boundingBox())!;
+  const camera = () => Promise.all(['x', 'y', 'yaw', 'pitch', 'distance'].map(key => cameraValue(page, key)));
+  const initialCamera = await camera();
+  const expectSteadyBattlefield = async () => {
+    expect(await surface(page).boundingBox()).toEqual(frame);
+    expect(await camera()).toEqual(initialCamera);
+  };
+
+  expect(frame).toEqual({ x: 0, y: 0, width: viewport.width, height: trade.y });
+  expect(trade.y + trade.height).toBe(viewport.height);
+  const resourcePointerTarget = await page.getByText('Authority', { exact: true }).evaluate(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2)?.getAttribute('aria-label');
+  });
+  expect(resourcePointerTarget).toBe('Battlefield controls');
+  expect(minimap.x).toBeLessThan(25);
+  expect(frame.height - (minimap.y + minimap.height)).toBeLessThan(25);
+  expect(fleetIcon.width).toBe(30);
+  expect(fleetIcon.height).toBe(30);
+  await expect(fleet).toHaveAttribute('title', 'Fleet commands');
+  await expect(page.locator('#hud-panel')).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Fleet recovery (reserved)' })).toBeVisible();
+  await expect(page.getByText('Explorer', { exact: true })).toBeVisible();
+  await expect(page.getByText('Command Relay', { exact: true })).toBeVisible();
+
+  await fleet.click();
+  const fleetPanel = page.getByRole('region', { name: 'Fleet commands' });
+  const panel = (await fleetPanel.boundingBox())!;
+  expect(panel.x).toBeGreaterThan(fleetIcon.x + fleetIcon.width);
+  expect(panel.y).toBe(fleetIcon.y);
+  expect(panel.y + panel.height).toBeLessThan(minimap.y);
+  await expectSteadyBattlefield();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  await expect(page.getByText('Holding')).toBeVisible();
+
+  await settings.click();
+  await expect(fleetPanel).toHaveCount(0);
+  await expect(settings).toHaveAttribute('aria-expanded', 'true');
+  const settingsPanel = (await page.getByRole('region', { name: 'Settings' }).boundingBox())!;
+  expect(settingsPanel.y).toBe((await settings.boundingBox())!.y);
+  await expectSteadyBattlefield();
+  await page.getByRole('button', { name: 'Close Settings' }).click();
+  await expect(settings).toBeFocused();
+  await expect(page.locator('#hud-panel')).toHaveCount(0);
+  await fleet.click();
+  await expect(page.getByText('Holding')).toBeVisible();
+  await fleet.click();
+  await expect(page.locator('#hud-panel')).toHaveCount(0);
+  await expectSteadyBattlefield();
 });
 
 test('pans, rotates, tilts and zooms the camera, navigates the minimap and exits cinematic', async ({ page }) => {
@@ -67,6 +127,7 @@ test('pans, rotates, tilts and zooms the camera, navigates the minimap and exits
   await page.mouse.wheel(120, 120);
   await expect.poll(() => cameraValue(page, 'distance')).toBeGreaterThan(1850);
 
+  await tool(page, 'Camera controls').click();
   await page.getByRole('button', { name: 'Strategic', exact: true }).click();
   await expect.poll(() => cameraValue(page, 'distance')).toBeGreaterThan(6000);
   await page.getByRole('button', { name: 'Navigate minimap' }).click({ position: { x: 20, y: 20 } });
@@ -78,10 +139,57 @@ test('pans, rotates, tilts and zooms the camera, navigates the minimap and exits
   await page.getByRole('button', { name: 'Cinematic', exact: true }).click();
   await expect.poll(() => cameraValue(page, 'distance')).toBeLessThan(720);
   await page.getByRole('button', { name: 'Hide HUD' }).click();
-  await expect(page.getByRole('heading', { name: 'Fleet command' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Battlefield toolbar' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Trade Row' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Navigate minimap' })).toBeHidden();
   await expect(page.getByRole('button', { name: 'Exit cinematic' })).toBeVisible();
+  expect((await surface(page).boundingBox())?.height).toBe(page.viewportSize()?.height);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('heading', { name: 'Fleet command' })).toBeVisible();
+  await expect(tool(page, 'Fleet commands')).toBeVisible();
+  await expect(tool(page, 'Camera controls')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('routes Ctrl-wheel trackpad input and Safari gesture events to the camera', async ({ page }) => {
+  await openBattlefield(page);
+  const rect = (await surface(page).boundingBox())!;
+  const browserZoom = () => page.evaluate(() => ({
+    width: window.innerWidth,
+    visualScale: window.visualViewport?.scale,
+    devicePixelRatio: window.devicePixelRatio,
+  }));
+  const initial = await browserZoom();
+  await page.mouse.move(rect.width / 2, rect.height / 2);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -125);
+  await page.keyboard.up('Control');
+  await expect.poll(() => cameraValue(page, 'distance')).toBeLessThan(1380);
+  expect(await browserZoom()).toEqual(initial);
+
+  const cancelled = await surface(page).evaluate(element => {
+    return ['gesturestart', 'gesturechange', 'gestureend'].map(type => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'scale', { value: type === 'gesturechange' ? 1.4 : 1 });
+      return !element.dispatchEvent(event);
+    });
+  });
+  expect(cancelled).toEqual([true, true, true]);
+  await expect.poll(() => cameraValue(page, 'distance')).toBeLessThan(1010);
+  expect(await browserZoom()).toEqual(initial);
+});
+
+test('reorganizes stationary ships directly from the formation panel', async ({ page }) => {
+  await openBattlefield(page);
+  await tool(page, 'Fleet commands').click();
+  await page.getByRole('button', { name: 'Select all' }).click();
+  const before = await page.getByTestId('ship-position').textContent();
+  await expect(page.getByText('Holding')).toBeVisible();
+  await tool(page, 'Fleet formations').click();
+  // Balanced is already highlighted. Choosing it still applies the formation.
+  await page.getByRole('button', { name: 'Balanced', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Order received');
+  await tool(page, 'Fleet commands').click();
+  await expect(page.getByText('Underway')).toBeVisible();
+  await expect(page.getByTestId('ship-position')).not.toHaveText(before!);
 });
 
 test('selects individual and multiple ships, controls fleets and issues simulated movement', async ({ page }) => {
@@ -103,20 +211,25 @@ test('selects individual and multiple ships, controls fleets and issues simulate
   await page.mouse.up();
   await expect(selected).toHaveText('10');
 
+  await tool(page, 'Fleet commands').click();
   await page.getByRole('textbox', { name: 'New fleet name' }).fill('Pathfinders');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(page.getByRole('option', { name: 'Pathfinders (10)' })).toBeAttached();
   await page.getByLabel('Named fleets').selectOption({ label: 'Pathfinders (10)' });
-  await page.getByLabel('Formation', { exact: true }).selectOption('wedge');
-  await expect(page.getByLabel('Formation', { exact: true })).toHaveValue('wedge');
+  await tool(page, 'Fleet formations').click();
+  await page.getByRole('button', { name: 'Offensive wedge', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Offensive wedge', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   await surface(page).focus();
   await page.keyboard.press('Control+3');
+  await tool(page, 'Fleet commands').click();
   await expect(page.getByRole('button', { name: '3', exact: true })).toBeVisible();
+  await tool(page, 'Fleet commands').click();
   await page.keyboard.press('Escape');
   await expect(selected).toHaveText('0');
   await page.keyboard.press('3');
   await expect(selected).toHaveText('10');
+  await tool(page, 'Fleet commands').click();
   await page.getByRole('button', { name: 'Select fleet', exact: true }).click();
 
   const before = await page.getByTestId('ship-position').textContent();
@@ -129,22 +242,45 @@ test('selects individual and multiple ships, controls fleets and issues simulate
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
 
+  test('keeps touch overlays above the minimap without reserving layout space', async ({ page }) => {
+    await page.setViewportSize({ width: 680, height: 360 });
+    await openBattlefield(page);
+    const original = (await surface(page).boundingBox())!;
+    const fleet = tool(page, 'Fleet commands');
+    expect((await fleet.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await fleet.tap();
+    const panel = (await page.getByRole('region', { name: 'Fleet commands' }).boundingBox())!;
+    const map = (await page.getByRole('button', { name: 'Navigate minimap' }).boundingBox())!;
+    const trade = (await page.getByRole('region', { name: 'Trade Row' }).boundingBox())!;
+    expect(panel.y + panel.height).toBeLessThan(map.y);
+    expect(original.height).toBe(trade.y);
+    expect(trade.y + trade.height).toBe(360);
+    expect(await surface(page).boundingBox()).toEqual(original);
+    await page.getByRole('button', { name: 'Close Fleet commands' }).tap();
+    await expect(page.locator('#hud-panel')).toHaveCount(0);
+  });
+
   test('taps ships, multi-selects, sends a touch order and pans without browser zoom', async ({ page }) => {
     await openBattlefield(page);
     expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390);
     const first = await canvasPoint(page, 835, 1886);
     await page.touchscreen.tap(first.x, first.y);
     await expect(page.getByTestId('selected-count')).toHaveText('1');
+    await tool(page, 'Fleet commands').tap();
     await page.getByRole('button', { name: 'Multi-select' }).tap();
     await surface(page).scrollIntoViewIfNeeded();
     const second = await canvasPoint(page, 835, 1943);
     await page.touchscreen.tap(second.x, second.y);
     await expect(page.getByTestId('selected-count')).toHaveText('2');
+    await tool(page, 'Fleet commands').tap();
     await page.getByRole('button', { name: 'Tap move' }).tap();
     await surface(page).scrollIntoViewIfNeeded();
     const target = await canvasPoint(page, 1050, 1900, 0);
     await page.touchscreen.tap(target.x, target.y);
+    await expect(page.getByRole('status')).toHaveText('Order received');
+    await tool(page, 'Fleet commands').tap();
     await expect(page.getByText('Underway')).toBeVisible();
+    await tool(page, 'Fleet commands').tap();
 
     await surface(page).scrollIntoViewIfNeeded();
     const rect = (await surface(page).boundingBox())!;
@@ -180,9 +316,10 @@ test('retains a responsive and usable tactical battlefield without WebGL', async
   await page.goto('/?stress=1');
   await expect(battlefield(page)).toHaveAttribute('data-renderer', 'fallback');
   expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(390);
+  await tool(page, 'Fleet commands').click();
   await page.getByRole('button', { name: 'Select all' }).click();
   await expect(page.getByTestId('selected-count')).toHaveText('10');
-  await page.getByText('Settings and controls', { exact: true }).click();
+  await tool(page, 'Settings').click();
   await expect(page.getByText('Show both sides (local dev)', { exact: true })).toHaveCount(0);
   const probe = page.getByRole('button', { name: 'Run simulation probe' });
   await probe.focus();

@@ -19,6 +19,8 @@ export interface Ship {
   speed: number;
   speedLimit: number;
   route: Point[];
+  inFormationMotion: boolean;
+  formationHeading: number | null;
 }
 
 export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean) {
@@ -54,6 +56,8 @@ export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean
         speed: 0,
         speedLimit: unit.speed_relative,
         route: [],
+        inFormationMotion: false,
+        formationHeading: null,
       });
     }
   }
@@ -80,7 +84,7 @@ function spawnPosition(desired: Point, field: Battlefield, radius: number, occup
 export function projectShip(ship: Ship): ShipProjection {
   return {
     id: ship.id, owner: ship.owner, unitId: ship.unitId, radius: ship.radius,
-    ...ship.position, heading: ship.heading, speed: ship.speed, moving: ship.route.length > 0,
+    ...ship.position, heading: ship.heading, speed: ship.speed, moving: ship.route.length > 0 || ship.inFormationMotion,
   };
 }
 

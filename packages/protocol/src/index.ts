@@ -34,6 +34,7 @@ export const commandSchema = z.strictObject({
     z.strictObject({ type: z.literal('move-fleet'), target: point, fleetId }),
     z.strictObject({ type: z.literal('create-fleet'), name: z.string().trim().min(1).max(32), shipIds, formation }),
     z.strictObject({ type: z.literal('fleet-members'), fleetId, action: z.enum(['add', 'remove']), shipIds }),
+    z.strictObject({ type: z.literal('formation'), shipIds, formation }),
     z.strictObject({ type: z.literal('fleet-formation'), fleetId, formation }),
     z.strictObject({ type: z.literal('assign-group'), group: z.int().min(0).max(9), shipIds }),
   ]),

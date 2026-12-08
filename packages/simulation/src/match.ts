@@ -3,9 +3,9 @@ import type { Command, CommandPayload, CommandResult, MatchEndpoint, PlayerId, P
 import type { Catalog } from './catalog';
 import { getBattlefield } from './battlefield';
 import type { Battlefield } from './battlefield';
-import { orderMovement, projectFleet } from './fleets';
+import { FleetMovement, projectFleet } from './fleets';
 import type { Fleet } from './fleets';
-import { projectShip, spawnShips, stepShips } from './ships';
+import { projectShip, spawnShips } from './ships';
 import type { Ship } from './ships';
 import { createSeededRng } from './rng';
 
@@ -42,12 +42,14 @@ export class Match implements MatchEndpoint {
   private tick = 0;
   private readonly field: Battlefield;
   private readonly ships: Ship[];
+  private readonly movement: FleetMovement;
   private readonly shipById: ReadonlyMap<string, Ship>;
 
   constructor(private readonly options: MatchOptions) {
     this.tickRate = options.catalog.balance.simulation_hz;
     this.field = getBattlefield(options.catalog.map);
     this.ships = spawnShips(options.catalog, this.field, options.stress ?? false);
+    this.movement = new FleetMovement(this.field, this.ships);
     this.shipById = new Map(this.ships.map(ship => [ship.id, ship]));
     this.rng = createSeededRng(options.seed);
     const makePlayer = (): RuntimePlayer => ({
@@ -93,7 +95,7 @@ export class Match implements MatchEndpoint {
       }
       this.pending.delete(this.tick);
     }
-    stepShips(this.ships, this.field, 1 / this.tickRate);
+    this.movement.step(1 / this.tickRate);
     this.tick += 1;
   }
 
@@ -162,11 +164,11 @@ export class Match implements MatchEndpoint {
         player.lastProbe = this.rng();
         break;
       case 'move':
-        orderMovement(shipsFor(order.shipIds), order.target, order.formation, this.field);
+        this.movement.order(shipsFor(order.shipIds), order.target, order.formation);
         break;
       case 'move-fleet':
         fleet!.destination = order.target;
-        orderMovement(shipsFor(fleet!.ships), order.target, fleet!.formation, this.field);
+        this.movement.order(shipsFor(fleet!.ships), order.target, fleet!.formation);
         break;
       case 'create-fleet': {
         const id = `${playerId}-fleet-${player.nextFleet++}`;
@@ -179,8 +181,12 @@ export class Match implements MatchEndpoint {
         if (order.action === 'add') attach(fleet!, order.shipIds);
         else for (const id of order.shipIds) fleet!.ships.delete(id);
         break;
+      case 'formation':
+        this.movement.reform(shipsFor(order.shipIds), order.formation);
+        break;
       case 'fleet-formation':
         fleet!.formation = order.formation;
+        this.movement.reform(shipsFor(fleet!.ships), order.formation);
         break;
       case 'assign-group':
         player.groups.set(order.group, order.shipIds);

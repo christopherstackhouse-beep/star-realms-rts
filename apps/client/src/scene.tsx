@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { Point, ShipProjection } from '@star-realms/protocol';
 import type { Battlefield } from '@star-realms/simulation';
@@ -26,9 +27,10 @@ interface SceneProps {
   reduced: boolean;
   cinematic: boolean;
   leaveCinematic(): void;
+  children: ReactNode;
 }
 
-export default function FrontierScene({ field, camera, session, actions, reduced, cinematic, leaveCinematic }: SceneProps) {
+export default function FrontierScene({ field, camera, session, actions, reduced, cinematic, leaveCinematic, children }: SceneProps) {
   const surface = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLElement>(null);
@@ -68,7 +70,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     ];
     const labelElements = [...(labels.current?.children ?? [])] as HTMLElement[];
     let rendered: readonly ShipProjection[] = session.ships;
-    const controls = bindFieldControls(canvas, box, camera, session, () => currentActions.current, () => rendered);
+    const controls = bindFieldControls(canvas, host, box, camera, session, () => currentActions.current, () => rendered);
     let width = 0;
     let height = 0;
     const resize = () => {
@@ -184,6 +186,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         </button>
       </div>
       {import.meta.env.DEV && !cinematic && <output ref={performanceDisplay} className="performance" aria-label="Development performance" />}
+      {children}
       {cinematic && <button className="exit-cinematic" onClick={leaveCinematic}>Exit cinematic <kbd>Esc</kbd></button>}
       {rendererState === 'fallback' && !cinematic && <span className="renderer-label">2D tactical view</span>}
     </section>

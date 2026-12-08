@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMATIONS } from '@star-realms/protocol';
-import type { CommandPayload, PlayerId } from '@star-realms/protocol';
+import type { CommandPayload, PlayerId, Point, ShipProjection } from '@star-realms/protocol';
 import { formationSlots, getBattlefield, loadCatalog, LocalMatchAdapter, Match } from '@star-realms/simulation';
 
 const catalogResult = loadCatalog();
@@ -26,6 +26,22 @@ function ship(match: LocalMatchAdapter, id = 'a-scout-1') {
 
 function coast(match: LocalMatchAdapter, steps: number) {
   for (let index = 0; index < steps; index += 1) match.step();
+}
+
+function centroid(points: readonly Point[]) {
+  return {
+    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+  };
+}
+
+const formationIds = ['a-scout-2', 'a-scout-3', 'a-scout-6', 'a-viper-1', 'a-viper-2'];
+const formationShips = (match: LocalMatchAdapter) => formationIds.map(id => ship(match, id));
+
+function shapeError(units: readonly ShipProjection[], offsets: readonly Point[]) {
+  const center = centroid(units);
+  return Math.max(...units.map((unit, index) =>
+    Math.hypot(unit.x - center.x - offsets[index]!.x, unit.y - center.y - offsets[index]!.y)));
 }
 
 describe('Frontier battlefield', () => {
@@ -135,6 +151,94 @@ describe('Frontier battlefield', () => {
     expect(ships.every(unit => !unit.moving)).toBe(true);
     expect(ships.reduce((total, unit) => total + unit.x, 0) / ships.length).toBeCloseTo(2100);
     expect(ships.reduce((total, unit) => total + unit.y, 0) / ships.length).toBeCloseTo(2000);
+  });
+
+  it.each(FORMATIONS)('applies the %s formation to a stationary selection on the next tick', formation => {
+    const match = setup();
+    const start = formationShips(match);
+    const center = centroid(start);
+    const offsets = formationSlots(start, formation);
+    expect(shapeError(start, offsets)).toBeGreaterThan(8);
+    expect(submit(match, { type: 'formation', shipIds: ['b-scout-1'], formation }))
+      .toEqual({ accepted: false, reason: 'invalid-ships' });
+    expect(submit(match, { type: 'formation', shipIds: formationIds, formation })).toEqual({ accepted: true });
+
+    match.step();
+    expect(formationShips(match).some(unit => unit.moving)).toBe(true);
+    coast(match, 180);
+    const formed = formationShips(match);
+    expect(formed.every(unit => !unit.moving)).toBe(true);
+    expect(shapeError(formed, offsets)).toBeLessThan(0.1);
+    expect(centroid(formed).x).toBeCloseTo(center.x);
+    expect(centroid(formed).y).toBeCloseTo(center.y);
+  });
+
+  it('keeps the offensive wedge together through open space and around the stronghold', () => {
+    const match = setup();
+    const initial = formationShips(match);
+    expect(submit(match, { type: 'move', shipIds: formationIds, formation: 'wedge',
+      target: { x: 2080, y: centroid(initial).y } }).accepted).toBe(true);
+    coast(match, 440);
+    expect(formationShips(match).every(unit => !unit.moving)).toBe(true);
+
+    // Travel on a horizontal line through the stronghold's footprint.
+    const goal = { x: 3850, y: 2000 };
+    const stronghold = field.obstacles.find(obstacle => obstacle.id === 'stronghold')!;
+    expect(submit(match, { type: 'move', shipIds: formationIds, formation: 'wedge',
+      target: { x: 2080, y: goal.y } }).accepted).toBe(true);
+    coast(match, 260);
+    expect(centroid(formationShips(match)).y).toBeCloseTo(goal.y);
+    const offsets = formationSlots(formationShips(match), 'wedge');
+    expect(submit(match, { type: 'move', shipIds: formationIds, formation: 'wedge', target: goal }).accepted).toBe(true);
+    let openTicks = 0;
+    let detourTicks = 0;
+    let detour = 0;
+
+    for (let step = 0; step < 780; step += 1) {
+      match.step();
+      const group = formationShips(match);
+      const center = centroid(group);
+      if (center.x > 2330 && center.x < 2650) {
+        openTicks += 1;
+        expect(shapeError(group, offsets)).toBeLessThan(44);
+      }
+      if (Math.abs(center.x - stronghold.x) < 70) {
+        detourTicks += 1;
+        detour = Math.max(detour, Math.abs(center.y - stronghold.y));
+        expect(shapeError(group, offsets)).toBeLessThan(44);
+      }
+      for (const unit of group) {
+        expect(Math.hypot(unit.x - stronghold.x, unit.y - stronghold.y))
+          .toBeGreaterThanOrEqual(stronghold.radius + unit.radius - 1e-6);
+      }
+    }
+    expect(openTicks).toBeGreaterThan(20);
+    expect(detourTicks).toBeGreaterThan(10);
+    expect(detour).toBeGreaterThan(stronghold.radius);
+    const formed = formationShips(match);
+    expect(formed.every(unit => !unit.moving)).toBe(true);
+    expect(shapeError(formed, offsets)).toBeLessThan(0.1);
+    expect(centroid(formed).x).toBeCloseTo(goal.x);
+    expect(centroid(formed).y).toBeCloseTo(goal.y);
+  });
+
+  it('reforms a named fleet in motion without dropping its destination', () => {
+    const match = setup();
+    const target = { x: 2100, y: 1900 };
+    expect(submit(match, { type: 'create-fleet', name: 'Alpha', shipIds: formationIds, formation: 'wedge' }).accepted).toBe(true);
+    match.step();
+    expect(submit(match, { type: 'move-fleet', fleetId: 'a-fleet-1', target }).accepted).toBe(true);
+    coast(match, 110);
+    expect(formationShips(match).some(unit => unit.moving)).toBe(true);
+    expect(submit(match, { type: 'fleet-formation', fleetId: 'a-fleet-1', formation: 'spread' }).accepted).toBe(true);
+    coast(match, 470);
+    const formed = formationShips(match);
+    expect(formed.every(unit => !unit.moving)).toBe(true);
+    expect(centroid(formed).x).toBeCloseTo(target.x);
+    expect(centroid(formed).y).toBeCloseTo(target.y);
+    expect(match.getProjection('a').fleets[0]).toMatchObject({ formation: 'spread', destination: target });
+    const pairDistance = Math.hypot(formed[0]!.x - formed[1]!.x, formed[0]!.y - formed[1]!.y);
+    expect(pairDistance).toBeCloseTo(44 * 2.2);
   });
 
   it('creates fleets, changes formations, transfers and removes membership without rewriting control groups', () => {

@@ -111,6 +111,24 @@ it('runs the same probe and movement headlessly and over Colyseus while isolatin
     }
     expect(local.getProjection('a').ships[0]!.x).toBeGreaterThan(beforeMove.ships[0]!.x);
 
+    const beforeFormation = local.getProjection('a');
+    const scouts = ['a-scout-2', 'a-scout-3', 'a-scout-4'];
+    const formation: Command = {
+      ...move, sequence: beforeFormation.own.nextSequence, tick: beforeFormation.tick,
+      payload: { type: 'formation', shipIds: scouts, formation: 'wedge' },
+    };
+    const formationResult = nextMessage<CommandResult>(joinedA, COMMAND_RESULT_MESSAGE);
+    joinedA.send(COMMAND_MESSAGE, formation);
+    expect(local.submit('a', formation)).toEqual({ accepted: true });
+    expect(await formationResult).toEqual({ accepted: true });
+    const formedA = nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
+    const formedB = nextMessage<PlayerProjection>(joinedB, PROJECTION_MESSAGE);
+    room.step();
+    local.step();
+    expect(await formedA).toEqual(local.getProjection('a'));
+    expect(await formedB).toEqual(local.getProjection('b'));
+    expect(local.getProjection('a').ships.filter(ship => scouts.includes(ship.id) && ship.moving)).toHaveLength(scouts.length);
+
     await joinedA.leave();
     connections.shift();
     await expect(new Client(url).joinById(joinedB.roomId)).rejects.toThrow();

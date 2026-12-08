@@ -6,6 +6,8 @@ import type { Catalog } from '@star-realms/simulation';
 import { BattlefieldCamera, ZOOM_LEVELS } from './camera';
 import type { ZoomLevel } from './camera';
 import type { FieldActions, TouchMode } from './controls';
+import { HudTools } from './hud';
+import type { PanelId } from './hud';
 import { BattlefieldSession } from './session';
 
 const FrontierScene = lazy(() => import('./scene'));
@@ -27,6 +29,7 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
   const [fleetName, setFleetName] = useState('');
   const [formation, setFormation] = useState<Formation>('balanced');
   const [touchMode, setTouchMode] = useState<TouchMode>('pan');
+  const [panel, setPanel] = useState<PanelId | null>(null);
   const [cinematic, setCinematic] = useState(false);
   const [developmentVisibility, setDevelopmentVisibility] = useState(stress);
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches);
@@ -62,6 +65,7 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
 
   function cancel() {
     if (cinematic) setCinematic(false);
+    else if (panel) setPanel(null);
     else {
       setTouchMode('pan');
       select([], false);
@@ -97,143 +101,155 @@ function LocalBattlefield({ catalog }: { catalog: Catalog }) {
 
   return (
     <main className="shell">
-      {!cinematic && (
-        <header className="topbar">
-          <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><h1>Star Realms <span>RTS</span></h1></div>
-          <dl className="resources">
-            <div><dt>Trade</dt><dd>{view.own.trade}</dd></div>
-            <div><dt>Authority</dt><dd>{view.own.authority}</dd></div>
-            <div><dt>Active capacity</dt><dd>{view.activeCapacity} / {view.own.capacity}</dd></div>
-            <div><dt>Contracted</dt><dd>{view.contractedCapacity} / {view.own.capacity}</dd></div>
-            <div><dt>Match time</dt><dd>{timeLabel(view.tick / view.tickRate)}</dd></div>
-          </dl>
-        </header>
-      )}
-      <div className="workspace">
-        <div className="field-pane">
+      <Suspense fallback={<div className="frontier" aria-busy="true" />}>
+        <FrontierScene field={field} camera={camera} session={session} actions={actions}
+          reduced={reduced} cinematic={cinematic} leaveCinematic={() => setCinematic(false)}>
           {!cinematic && (
-            <div className="camera-bar" aria-label="Camera controls">
-              <div className="presets">
-                {(Object.keys(ZOOM_LEVELS) as ZoomLevel[]).map(level => (
-                  <button key={level} onClick={() => setZoom(level)}>{level[0]!.toUpperCase() + level.slice(1)}</button>
-                ))}
-              </div>
-              <div className="presets">
-                <button onClick={() => camera.returnHome()}>Homeworld</button>
-                <button onClick={() => setCinematic(true)}>Hide HUD</button>
-              </div>
-            </div>
-          )}
-          <Suspense fallback={<div className="frontier" aria-busy="true" />}>
-            <FrontierScene field={field} camera={camera} session={session} actions={actions}
-              reduced={reduced} cinematic={cinematic} leaveCinematic={() => setCinematic(false)} />
-          </Suspense>
-        </div>
-        {!cinematic && (
-          <aside className="sidebar" aria-label="Fleet command">
-            <div className="sidebar-title"><h2>Fleet command</h2><span className="live"><i /> Local match</span></div>
-            <section className="command-section" aria-label="Selection">
-              <div className="selection-title">
-                <h3>{activeFleet?.name ?? 'Selection'}</h3>
-                <strong data-testid="selected-count">{selectedShips.length}</strong>
-              </div>
-              <p className="muted">
-                {selectedShips.length
-                  ? `${counts.scouts} Scout${counts.scouts === 1 ? '' : 's'} · ${counts.vipers} Viper${counts.vipers === 1 ? '' : 's'}`
-                  : 'Select ships on the battlefield.'}
-              </p>
-              {selectedShips[0] && (
-                <p className="coordinates">
-                  <span data-testid="ship-position">{Math.round(selectedShips[0].x)}, {Math.round(selectedShips[0].y)}</span>
-                  <span>{selectedShips.some(ship => ship.moving) ? 'Underway' : 'Holding'}</span>
-                </p>
-              )}
-              <div className="button-pair">
-                <button onClick={() => select(view.ships.map(ship => ship.id), false)}>Select all</button>
-                <button disabled={!selectedShips.length} onClick={() => select([], false)}>Clear</button>
-              </div>
-            </section>
-            <section className="command-section" aria-label="Touch commands">
-              <h3>Battlefield input</h3>
-              <div className="touch-modes">
-                <button aria-pressed={touchMode === 'pan'} onClick={() => setTouchMode('pan')}>Pan</button>
-                <button aria-pressed={touchMode === 'select'} onClick={() => setTouchMode('select')}>Multi-select</button>
-                <button aria-pressed={touchMode === 'move'} disabled={!selectedShips.length} onClick={() => setTouchMode('move')}>Tap move</button>
-              </div>
-              {touchMode !== 'pan' && <p className="muted mode-instruction">{touchMode === 'move' ? 'Tap a destination on the battlefield.' : 'Tap ships to toggle selection.'}</p>}
-            </section>
-            <section className="command-section" aria-label="Fleets and formations">
-              <label htmlFor="fleet">Named fleets</label>
-              <select id="fleet" value={fleetId} onChange={event => {
-                const id = event.target.value;
-                setFleetId(id);
-                setActiveFleetId(id);
-                setSelectedIds([]);
-              }}>
-                <option value="">Choose a fleet</option>
-                {view.fleets.map(fleet => <option key={fleet.id} value={fleet.id}>{fleet.name} ({fleet.shipIds.length})</option>)}
-              </select>
-              <form className="fleet-form" onSubmit={event => {
-                event.preventDefault();
-                if (!fleetName.trim() || !actualSelection.length) return;
-                session.enqueue({ type: 'create-fleet', name: fleetName, shipIds: [...actualSelection], formation: activeFormation });
-                setFleetName('');
-                setNotice('');
-              }}>
-                <input aria-label="New fleet name" placeholder="New fleet name" maxLength={32} value={fleetName} onChange={event => setFleetName(event.target.value)} />
-                <button disabled={!selectedShips.length || !fleetName.trim()}>Create</button>
-              </form>
-              {referenceFleet && (
-                <div className="button-pair">
-                  <button disabled={!referenceFleet.shipIds.length} onClick={() => setActiveFleetId(referenceFleet.id)}>Select fleet</button>
-                  <button disabled={!selectedShips.length} onClick={() => {
-                    session.enqueue({ type: 'fleet-members', action: 'add', fleetId, shipIds: [...actualSelection] });
-                    setNotice('');
-                  }}>Add selected</button>
-                  <button disabled={!selectedShips.length} onClick={() => {
-                    session.enqueue({ type: 'fleet-members', action: 'remove', fleetId, shipIds: [...actualSelection] });
-                    setNotice('');
-                  }}>Remove selected</button>
-                </div>
-              )}
-              <label htmlFor="formation">Formation</label>
-              <select id="formation" value={activeFormation} onChange={event => {
-                const next = event.target.value as Formation;
-                if (activeFleet) session.enqueue({ type: 'fleet-formation', fleetId: activeFleet.id, formation: next });
-                else setFormation(next);
-              }}>{FORMATIONS.map(item => <option key={item} value={item}>{FORMATION_NAMES[item]}</option>)}</select>
-              {Object.keys(view.controlGroups).length > 0 && (
-                <div className="control-groups" aria-label="Control groups">
-                  {Object.keys(view.controlGroups).map(group => <button key={group} onClick={() => actions.recallGroup(Number(group))}>{group}</button>)}
-                </div>
-              )}
-              <p className="status" role="status">
-                {notice || session.status}
-              </p>
-            </section>
-            <details className="settings">
-              <summary>Settings and controls</summary>
-              <div className="command-section">
-                <label className="check"><input type="checkbox" checked={reduced} onChange={event => setReduced(event.target.checked)} /> Reduced graphics</label>
-                {import.meta.env.DEV && (
-                  <label className="check"><input type="checkbox" checked={developmentVisibility} onChange={event => {
-                    setDevelopmentVisibility(event.target.checked);
-                    session.setDevelopmentVisibility(event.target.checked);
-                  }} /> Show both sides (local dev)</label>
+            <>
+              <header className="field-top">
+                <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><h1>Star Realms <span>RTS</span></h1></div>
+                <dl className="resources" aria-label="Match resources">
+                  <div><dt>Trade</dt><dd>{view.own.trade}</dd></div>
+                  <div><dt>Authority</dt><dd>{view.own.authority}</dd></div>
+                  <div><dt>Active capacity</dt><dd>{view.activeCapacity} / {view.own.capacity}</dd></div>
+                  <div><dt>Contracted capacity</dt><dd>{view.contractedCapacity} / {view.own.capacity}</dd></div>
+                  <div><dt>Match time</dt><dd>{timeLabel(view.tick / view.tickRate)}</dd></div>
+                </dl>
+              </header>
+              <HudTools active={panel} onChange={setPanel}>
+                {panel === 'fleet' && (
+                  <>
+                    <section className="command-section" aria-label="Selection">
+                      <h3>{activeFleet?.name ?? 'Selection'}</h3>
+                      <p className="muted">
+                        {selectedShips.length
+                          ? `${counts.scouts} Scout${counts.scouts === 1 ? '' : 's'} · ${counts.vipers} Viper${counts.vipers === 1 ? '' : 's'}`
+                          : 'Select ships on the battlefield.'}
+                      </p>
+                      {selectedShips[0] && (
+                        <p className="coordinates">
+                          <span data-testid="ship-position">{Math.round(selectedShips[0].x)}, {Math.round(selectedShips[0].y)}</span>
+                          <span>{selectedShips.some(ship => ship.moving) ? 'Underway' : 'Holding'}</span>
+                        </p>
+                      )}
+                      <div className="button-pair">
+                        <button onClick={() => select(view.ships.map(ship => ship.id), false)}>Select all</button>
+                        <button disabled={!selectedShips.length} onClick={() => select([], false)}>Clear</button>
+                      </div>
+                    </section>
+                    <section className="command-section" aria-label="Touch commands">
+                      <h3>Battlefield input</h3>
+                      <div className="touch-modes">
+                        <button aria-pressed={touchMode === 'pan'} onClick={() => setTouchMode('pan')}>Pan</button>
+                        <button aria-pressed={touchMode === 'select'} onClick={() => {
+                          setTouchMode('select');
+                          setPanel(null);
+                        }}>Multi-select</button>
+                        <button aria-pressed={touchMode === 'move'} disabled={!selectedShips.length} onClick={() => {
+                          setTouchMode('move');
+                          setPanel(null);
+                        }}>Tap move</button>
+                      </div>
+                    </section>
+                    <section className="command-section" aria-label="Named fleet management">
+                      <label htmlFor="fleet">Named fleets</label>
+                      <select id="fleet" value={fleetId} onChange={event => {
+                        const id = event.target.value;
+                        setFleetId(id);
+                        setActiveFleetId(id);
+                        setSelectedIds([]);
+                      }}>
+                        <option value="">Choose a fleet</option>
+                        {view.fleets.map(fleet => <option key={fleet.id} value={fleet.id}>{fleet.name} ({fleet.shipIds.length})</option>)}
+                      </select>
+                      <form className="fleet-form" onSubmit={event => {
+                        event.preventDefault();
+                        if (!fleetName.trim() || !actualSelection.length) return;
+                        session.enqueue({ type: 'create-fleet', name: fleetName, shipIds: [...actualSelection], formation: activeFormation });
+                        setFleetName('');
+                        setNotice('');
+                      }}>
+                        <input aria-label="New fleet name" placeholder="New fleet name" maxLength={32} value={fleetName} onChange={event => setFleetName(event.target.value)} />
+                        <button disabled={!selectedShips.length || !fleetName.trim()}>Create</button>
+                      </form>
+                      {referenceFleet && (
+                        <div className="button-pair">
+                          <button disabled={!referenceFleet.shipIds.length} onClick={() => setActiveFleetId(referenceFleet.id)}>Select fleet</button>
+                          <button disabled={!selectedShips.length} onClick={() => {
+                            session.enqueue({ type: 'fleet-members', action: 'add', fleetId, shipIds: [...actualSelection] });
+                            setNotice('');
+                          }}>Add selected</button>
+                          <button disabled={!selectedShips.length} onClick={() => {
+                            session.enqueue({ type: 'fleet-members', action: 'remove', fleetId, shipIds: [...actualSelection] });
+                            setNotice('');
+                          }}>Remove selected</button>
+                        </div>
+                      )}
+                      {Object.keys(view.controlGroups).length > 0 && (
+                        <div className="control-groups" aria-label="Control groups">
+                          {Object.keys(view.controlGroups).map(group => <button key={group} onClick={() => actions.recallGroup(Number(group))}>{group}</button>)}
+                        </div>
+                      )}
+                    </section>
+                  </>
                 )}
-                <p className="muted">WASD or middle drag to pan. Scroll to zoom. Q/E rotates. Alt + middle drag tilts. Right-click to move.</p>
-                <p className="muted">Click or drag to select. Shift-click toggles. Ctrl + number assigns a group. Home resets the camera.</p>
-                <button onClick={() => { setNotice(''); session.enqueue({ type: 'probe' }); }}>Run simulation probe</button>
-                <p className="muted" data-testid="simulation-tick">{view.tick}</p>
-                <p className="muted">Catalog validated · {catalog.units.length} designs · {catalog.finiteQuantity} market cards</p>
+                {panel === 'formation' && (
+                  <div className="command-section formation-options" aria-label="Formation choices">
+                    {FORMATIONS.map(next => (
+                      <button key={next} type="button" aria-pressed={activeFormation === next} onClick={() => {
+                        if (activeFleet) session.enqueue({ type: 'fleet-formation', fleetId: activeFleet.id, formation: next });
+                        else {
+                          setFormation(next);
+                          if (actualSelection.length > 1) {
+                            session.enqueue({ type: 'formation', shipIds: [...actualSelection], formation: next });
+                          }
+                        }
+                      }}>{FORMATION_NAMES[next]}</button>
+                    ))}
+                  </div>
+                )}
+                {panel === 'camera' && (
+                  <div className="command-section">
+                    <div className="button-pair">
+                      {(Object.keys(ZOOM_LEVELS) as ZoomLevel[]).map(level => (
+                        <button key={level} onClick={() => setZoom(level)}>{level[0]!.toUpperCase() + level.slice(1)}</button>
+                      ))}
+                    </div>
+                    <div className="button-pair">
+                      <button onClick={() => camera.returnHome()}>Homeworld</button>
+                      <button onClick={() => { setPanel(null); setCinematic(true); }}>Hide HUD</button>
+                    </div>
+                  </div>
+                )}
+                {panel === 'settings' && (
+                  <div className="command-section">
+                    <label className="check"><input type="checkbox" checked={reduced} onChange={event => setReduced(event.target.checked)} /> Reduced graphics</label>
+                    {import.meta.env.DEV && (
+                      <label className="check"><input type="checkbox" checked={developmentVisibility} onChange={event => {
+                        setDevelopmentVisibility(event.target.checked);
+                        session.setDevelopmentVisibility(event.target.checked);
+                      }} /> Show both sides (local dev)</label>
+                    )}
+                    <p className="muted">WASD or middle drag to pan. Scroll to zoom. Q/E rotates. Alt + middle drag tilts. Right-click to move.</p>
+                    <p className="muted">Click or drag to select. Shift-click toggles. Ctrl + number assigns a group. Home resets the camera.</p>
+                    <button onClick={() => { setNotice(''); session.enqueue({ type: 'probe' }); }}>Run simulation probe</button>
+                    <p className="muted" data-testid="simulation-tick">{view.tick}</p>
+                    <p className="muted">Catalog validated · {catalog.units.length} designs · {catalog.finiteQuantity} market cards</p>
+                  </div>
+                )}
+              </HudTools>
+              <div className="field-readout">
+                <p className="selection-readout"><strong data-testid="selected-count">{selectedShips.length}</strong> selected</p>
+                {touchMode !== 'pan' && <p>{touchMode === 'move' ? 'Tap a destination' : 'Tap ships to toggle selection'}</p>}
+                {(notice || session.status) && <p role="status">{notice || session.status}</p>}
               </div>
-            </details>
-          </aside>
-        )}
-      </div>
+            </>
+          )}
+        </FrontierScene>
+      </Suspense>
       {!cinematic && (
         <section className="trade-row" aria-label="Trade Row">
-          <div><h2>Trade Row</h2><p className="muted">Market offline</p></div>
+          <div><h2>Trade Row</h2><p className="muted market-state">Market offline</p></div>
           <ol>{Array.from({ length: catalog.balance.trade_row_slots }, (_, index) => <li key={index} aria-label={`Empty market slot ${index + 1}`}><span aria-hidden="true">◈</span></li>)}</ol>
           <div className="neutral-offers"><span>Explorer</span><span>Command Relay</span></div>
         </section>

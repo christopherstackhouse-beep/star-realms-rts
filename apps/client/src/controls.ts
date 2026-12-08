@@ -15,7 +15,7 @@ export interface FieldActions {
 }
 
 export function bindFieldControls(
-  canvas: HTMLCanvasElement, box: HTMLElement, rig: BattlefieldCamera, session: BattlefieldSession,
+  canvas: HTMLCanvasElement, stage: HTMLElement, box: HTMLElement, rig: BattlefieldCamera, session: BattlefieldSession,
   readActions: () => FieldActions, readRenderedShips: () => readonly ShipProjection[],
 ) {
   const keys = new Set<string>();
@@ -53,11 +53,38 @@ export function bindFieldControls(
   }
 
   canvas.addEventListener('contextmenu', event => event.preventDefault(), options);
-  canvas.addEventListener('wheel', event => {
+  // Chromium and Firefox surface trackpad pinch as a modified wheel event.
+  // Safari also sends incremental updates through its gesture events.
+  let gestureScale: number | null = null;
+  const gestureOptions = { ...options, passive: false };
+  stage.addEventListener('wheel', event => {
+    const pinch = event.ctrlKey || event.metaKey;
+    if (event.target !== canvas && !pinch) return; // Keep ordinary HUD panel scrolling.
     event.preventDefault();
-    if (event.altKey) rig.tilt(event.deltaY * 0.002);
-    else rig.zoom(Math.exp(Math.max(-150, Math.min(150, event.deltaY)) * 0.002));
-  }, { ...options, passive: false });
+    if (gestureScale !== null) return;
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
+      event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
+    const delta = Math.max(-150, Math.min(150, event.deltaY * unit));
+    if (event.altKey && !pinch) rig.tilt(delta * 0.002);
+    else if (delta) rig.zoom(Math.exp(delta * 0.002));
+  }, gestureOptions);
+
+  stage.addEventListener('gesturestart', event => {
+    event.preventDefault();
+    gestureScale = 1;
+  }, gestureOptions);
+  stage.addEventListener('gesturechange', event => {
+    event.preventDefault();
+    const scale = (event as Event & { scale?: number }).scale;
+    if (gestureScale !== null && scale && Number.isFinite(scale) && scale > 0) {
+      rig.zoom(gestureScale / scale);
+      gestureScale = scale;
+    }
+  }, gestureOptions);
+  stage.addEventListener('gestureend', event => {
+    event.preventDefault();
+    gestureScale = null;
+  }, gestureOptions);
 
   canvas.addEventListener('pointerdown', event => {
     const point = pixel(event);
@@ -169,7 +196,7 @@ export function bindFieldControls(
     }
   }, options);
   window.addEventListener('keyup', event => { keys.delete(event.code); }, options);
-  window.addEventListener('blur', () => keys.clear(), options);
+  window.addEventListener('blur', () => { keys.clear(); gestureScale = null; }, options);
 
   return {
     update(dt: number) {
