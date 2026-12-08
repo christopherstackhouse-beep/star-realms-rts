@@ -15,7 +15,7 @@ const field = getBattlefield(catalog.map);
 const makeMatch = (sandbox: SandboxSetup) => new Match({ matchId: 'trade-safety', seed: 23, catalog, sandbox });
 const scout: SandboxShip = { owner: 'a', unitId: 'scout', x: 835, y: 2000 };
 const hostile: SandboxShip = { owner: 'b', unitId: 'viper', x: 800, y: 1510, stance: 'hold' };
-const raiders = combatScenarios.tradeRaid.setup;
+const raiders = combatScenarios.tradeBlockade.setup;
 
 function advance(match: Match, ticks: number) {
   for (let index = 0; index < ticks; index++) match.step();
@@ -34,6 +34,17 @@ describe('threat-aware trade routes', () => {
     expect(view.deposits).toHaveLength(10);
     expect(view.deposits.every(deposit => deposit.amount === 0.25)).toBe(true);
     expect(view.own.trade).toBe(2.5);
+    expect(match.getSandboxLog(true)).toEqual([]);
+  });
+
+  it('keeps an unthreatened Explorer on its normal route and catalog yield', () => {
+    const explorer = catalog.units.find(unit => unit.id === 'explorer')!;
+    const match = makeMatch({ autoTrade: true, ships: [{ ...scout, unitId: explorer.id }] });
+    advance(match, 600);
+    expect(match.getProjection('a').deposits).toHaveLength(1);
+    expect(match.getProjection('a').own.trade).toBe(
+      explorer.trade_value * catalog.balance.ship_trade_multiplier * catalog.balance.route_yield_multipliers.moon,
+    );
     expect(match.getSandboxLog(true)).toEqual([]);
   });
 
@@ -94,6 +105,116 @@ describe('threat-aware trade routes', () => {
     advance(replayed, replay.tick - replayed.getProjection('a').tick);
     expect(replayed.getProjection('a')).toEqual(match.getProjection('a'));
     expect(replayed.getSandboxLog(true)).toEqual(match.getSandboxLog(true));
+  });
+
+  it('pursues, fires on and reacquires moving Scouts during an active raid', () => {
+    const setup = combatScenarios.tradeRaid.setup;
+    const match = makeMatch(setup);
+    advance(match, 490);
+    const origins = setup.raiders;
+    expect(match.setSandboxRaid(true)).toBe(true);
+    const furthest = new Map<string, number>();
+    for (let tick = 0; tick < 460; tick++) {
+      match.step();
+      for (const ship of match.getDevelopmentShips().filter(ship => ship.owner === 'b')) {
+        const index = Number(ship.id.split('-').at(-1)) - 1;
+        furthest.set(ship.id, Math.max(furthest.get(ship.id) ?? 0, distance(ship, origins[index]!)));
+      }
+    }
+    const journal = match.getSandboxLog(true);
+    const acquisitions = journal.filter(entry => entry.kind === 'raid-acquired');
+    const pursuits = journal.filter(entry => entry.kind === 'raid-pursuit');
+    const hits = journal.filter(entry => entry.kind === 'damage').filter(entry => entry.cause === 'weapon');
+    expect(new Set(pursuits.map(entry => entry.source.id)).size).toBe(3);
+    expect(new Set(acquisitions.map(entry => entry.target.id)).size).toBeGreaterThan(1);
+    expect([...furthest.values()].every(gap => gap > 30 && gap <= combatBalance.aggressiveLeash + 20)).toBe(true);
+    expect(hits.some(entry => entry.target.unitId === 'scout')).toBe(true);
+    expect(hits.every(entry => entry.target.unitId === 'scout')).toBe(true);
+    expect([...furthest.keys()].some(id => new Set(acquisitions.filter(entry => entry.source.id === id).map(entry => entry.target.id)).size > 1))
+      .toBe(true);
+  });
+
+  it('lets a pursued Scout escape outside firing range with full hull', () => {
+    const setup = combatScenarios.tradeRaid.setup;
+    const match = makeMatch({ ...setup, raiders: [{ ...setup.raiders[0]!, x: 850, y: 1340 }] });
+    advance(match, 490);
+    expect(match.setSandboxRaid(true)).toBe(true);
+    advance(match, 400);
+    const journal = match.getSandboxLog(true);
+    const pursuit = journal.find(entry => entry.kind === 'raid-pursuit')!;
+    expect(pursuit.target.id).toBe('a-sandbox-2');
+    expect(journal.some(entry => entry.kind === 'damage' && entry.target.id === pursuit.target.id)).toBe(false);
+    expect(traders(match).find(ship => ship.id === pursuit.target.id)).toMatchObject({ hull: 2, activity: 'outbound' });
+  });
+
+  it('makes emergency progress out of danger even when the dock and all home refuges are threatened', () => {
+    const [carrier] = spawnSandbox({ ships: [scout] }, catalog, field);
+    const routes = new TradeRoutes(field, catalog.balance);
+    const start = { x: 835, y: 1380 };
+    carrier!.position = start;
+    carrier!.tradeRun = { phase: 'returning', target: carrier!.dock, cargo: 2500, readyTick: 0 };
+    const threats = [
+      { id: 'home-blockade', x: 600, y: 2000, radius: 450 },
+      { id: 'pursuer', x: 832, y: 1400, radius: 160 },
+    ];
+    const events: string[] = [];
+    const emit = (event: string) => events.push(event);
+    routes.step(carrier!, 1, threats, emit);
+    expect(carrier!.tradeSafety.activity).toBe('emergency');
+    expect(carrier!.route.length).toBeGreaterThan(0);
+    for (let tick = 2; tick < 160; tick++) {
+      stepShips([carrier!], field, 1 / 20);
+      routes.step(carrier!, tick, threats, emit);
+    }
+    expect(threats.every(threat => distance(carrier!.position, threat) >= threat.radius + carrier!.radius)).toBe(true);
+    expect(distance(carrier!.position, start)).toBeGreaterThan(100);
+    expect(carrier!.tradeRun!.cargo).toBe(2500);
+    expect(events).toContain('trade-emergency');
+    expect(events).toContain('trade-navigation-failed');
+    expect(carrier!.tradeSafety.activity).toBe('blockaded');
+  });
+
+  it('reports a physical trap and rechecks when a moving threat leaves', () => {
+    const [carrier] = spawnSandbox({ ships: [scout] }, catalog, field);
+    carrier!.position = { x: 835, y: 1400 };
+    const ring = Array.from({ length: 8 }, (_, index) => ({
+      id: `wall-${index}`, x: 835 + Math.cos(index * Math.PI / 4) * 47,
+      y: 1400 + Math.sin(index * Math.PI / 4) * 47, radius: 33,
+    }));
+    const routes = new TradeRoutes({ ...field, obstacles: [...field.obstacles, ...ring] }, catalog.balance);
+    carrier!.tradeRun = { phase: 'returning', target: carrier!.dock, cargo: 2500, readyTick: 0 };
+    const events: string[] = [];
+    const emit = (event: string) => events.push(event);
+    for (let tick = 1; tick <= 80; tick++) {
+      routes.step(carrier!, tick, [{ id: 'pursuer', x: 835, y: 1400, radius: 160 }], emit);
+    }
+    expect(carrier!.tradeSafety.activity).toBe('trapped');
+    expect(carrier!.route).toEqual([]);
+    expect(events).toEqual(['trade-navigation-failed', 'trade-trapped']);
+    routes.step(carrier!, 81, [{ id: 'pursuer', x: 2000, y: 1000, radius: 160 }], emit);
+    expect(carrier!.tradeSafety.activity).toBe('blockaded');
+    expect(events.at(-1)).toBe('trade-suspended');
+  });
+
+  it('retries a stalled route from a different heading and keeps the ordinary deposit rate', () => {
+    const [carrier] = spawnSandbox({ ships: [scout] }, catalog, field);
+    const routes = new TradeRoutes(field, catalog.balance);
+    routes.start(carrier!);
+    const first = carrier!.route[0];
+    const events: string[] = [];
+    const emit = (event: string) => events.push(event);
+    // Simulate a mover making no progress, then restore movement once the retry is planned.
+    for (let tick = 1; tick <= 61; tick++) routes.step(carrier!, tick, [], emit);
+    expect(events).toEqual(['trade-navigation-failed', 'trade-rerouted']);
+    expect(carrier!.route[0]).not.toEqual(first);
+    const deposits: number[] = [];
+    for (let tick = 62; tick <= 630; tick++) {
+      stepShips([carrier!], field, 1 / 20);
+      const deposit = routes.step(carrier!, tick, [], emit);
+      if (deposit) deposits.push(deposit);
+    }
+    expect(deposits).toEqual([2500]);
+    expect(events.filter(event => event === 'trade-navigation-failed')).toHaveLength(1);
   });
 
   it('preserves a returning load through evasion and deposits it once at the dock', () => {

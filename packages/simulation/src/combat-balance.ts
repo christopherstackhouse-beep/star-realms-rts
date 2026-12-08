@@ -14,6 +14,7 @@ export const combatBalance = z.strictObject({
   escortSpacing: positive,
   tradeSafety: z.strictObject({
     weaponBuffer: positive, reconAfterSeconds: positive, reviewSeconds: positive, safeSeconds: positive,
+    stallSeconds: positive, minProgress: positive, failedWaypointSeconds: positive,
     maxDetourRatio: z.number().min(1), maxExtraDistance: positive,
   }),
   firingSeconds: z.strictObject({

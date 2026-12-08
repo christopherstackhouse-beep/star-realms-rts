@@ -19,6 +19,9 @@
     "weaponBuffer": 65,
     "reconAfterSeconds": 6,
     "reviewSeconds": 1,
+    "stallSeconds": 3,
+    "minProgress": 8,
+    "failedWaypointSeconds": 8,
     "safeSeconds": 3,
     "maxDetourRatio": 1.4,
     "maxExtraDistance": 360

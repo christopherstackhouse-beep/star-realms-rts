@@ -9,6 +9,7 @@ export interface SandboxShip extends Point {
   readonly unitId: string;
   readonly stance?: Stance;
   readonly hull?: number;
+  readonly raid?: boolean;
 }
 export interface SandboxSetup {
   readonly ships: readonly SandboxShip[];
@@ -56,7 +57,18 @@ export const combatScenarios = {
     ] },
   },
   tradeRaid: {
-    label: 'Trade route raid', description: 'Five Scouts trade with the safe moon. After their first delivery, deploy the raiders to blockade the moon. Withdraw the raiders and watch trade resume.',
+    label: 'Trade Route Raid',
+    description: 'After the first Scout delivery, deploy aggressive Blob Fighters to pursue traders. Watch Scouts evade and fighters acquire new targets. Withdraw the raiders when ready.',
+    focus: { x: 810, y: 1400 },
+    setup: {
+      autoTrade: true,
+      ships: squad('a', 'scout', 835, 2000, 5),
+      raiders: squad('b', 'blob_fighter', 875, 1510, 3).map(ship => ({ ...ship, raid: true })),
+    },
+  },
+  tradeBlockade: {
+    label: 'Trade Route Blockade',
+    description: 'Five Scouts trade with the safe moon. After the first delivery, deploy stationary Blob Fighters to blockade the destination. Withdraw them to watch trade resume.',
     focus: { x: 810, y: 1400 },
     setup: {
       autoTrade: true,
@@ -83,6 +95,7 @@ export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battl
     ship.combat.stance = fixture.stance ?? 'defensive';
     ship.combat.hull = Math.max(0.01, Math.min(fixture.hull ?? unit.hull, unit.hull));
     if (ship.combat.stance === 'hold') ship.combat.mission = 'hold';
+    else if (fixture.raid) ship.combat.mission = 'raid';
     ships.push(ship);
   }
   return ships;

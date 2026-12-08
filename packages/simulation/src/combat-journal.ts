@@ -20,10 +20,17 @@ interface DamageDetails {
   readonly cause: 'weapon' | 'last-stand';
 }
 
+interface RaidDetails {
+  readonly source: CombatAsset;
+  readonly target: CombatAsset;
+}
+
 type EventDetails =
   | ({ readonly kind: 'damage' } & DamageDetails)
   | { readonly kind: 'last-stand'; readonly source: CombatAsset; readonly total?: number; readonly targets: readonly { target: CombatAsset; share: number }[] }
   | { readonly kind: 'disabled' | TradeEvent; readonly ship: CombatAsset }
+  | ({ readonly kind: 'raid-acquired' } & RaidDetails)
+  | ({ readonly kind: 'raid-pursuit' } & RaidDetails)
   | { readonly kind: 'outcome'; readonly winner: PlayerId | null };
 
 export type CombatLogEntry = EventDetails & { readonly id: number; readonly tick: number };

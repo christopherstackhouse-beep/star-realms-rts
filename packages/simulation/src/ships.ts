@@ -16,7 +16,9 @@ export interface TradeRun {
 }
 
 export interface TradeSafety {
-  activity: 'rerouting' | 'evading' | 'blockaded' | null;
+  activity: 'rerouting' | 'evading' | 'emergency' | 'trapped' | 'blockaded' | null;
+  progress: { waypoint: Point; best: number; since: number } | null;
+  failedWaypoints: { point: Point; origin: Point; retryAfter: number }[];
   nextReview: number;
   nextRecon: number;
   safeSince: number | null;
@@ -27,12 +29,13 @@ export interface ShipCombat {
   disabledAt: number | null;
   stance: Stance;
   priority: TargetPriority;
-  mission: 'defend' | 'move' | 'attack-move' | 'escort' | 'retreat' | 'hold';
+  mission: 'defend' | 'raid' | 'move' | 'attack-move' | 'escort' | 'retreat' | 'hold';
   anchor: Point;
   escortId: string | null;
   designated: { id: string; origin: Point } | null;
   targetId: string | null;
   resumeRoute: Point[] | null;
+  pursuingRaidTarget: boolean;
   nextShot: number;
   nextRoute: number;
 }
@@ -98,11 +101,11 @@ export function spawnShip(
     turnRate: unit.ship_class === 'Fighter' ? 2.7 : 2.05,
     heading: home.x < field.width / 2 ? 0 : Math.PI,
     speed: 0, route: [], formationHeading: null, tradeRun: null,
-    tradeSafety: { activity: null, nextReview: 0, nextRecon: 0, safeSince: null },
+    tradeSafety: { activity: null, nextReview: 0, nextRecon: 0, safeSince: null, progress: null, failedWaypoints: [] },
     combat: {
       hull: unit.hull, disabledAt: null, stance: 'defensive', priority: 'balanced', mission: 'defend',
       anchor: position, escortId: null, designated: null, targetId: null, resumeRoute: null,
-      nextShot: 0, nextRoute: 0,
+      pursuingRaidTarget: false, nextShot: 0, nextRoute: 0,
     },
   };
 }

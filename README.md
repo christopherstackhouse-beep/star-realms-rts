@@ -39,7 +39,7 @@ See [Milestone 02 economy rules](docs/MILESTONE_02.md) for the prototype deck, t
 
 ## Combat playtest
 
-Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers seven repeatable engagements. Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
+Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers eight repeatable engagements. Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
 
 ## Checks
 

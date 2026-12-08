@@ -268,7 +268,7 @@ describe('trade disruption, Last Stand and fog', () => {
 
   it.each([
     ['duel', 'beam'], ['fighters', 'beam'], ['mixed', 'rerouting'], ['blob', 'beam'],
-    ['lastStand', 'last-stand'], ['tradeRaid', 'outbound'], ['siege', 'defeat'],
+    ['lastStand', 'last-stand'], ['tradeRaid', 'outbound'], ['tradeBlockade', 'outbound'], ['siege', 'defeat'],
   ] as const)('produces the expected event or state in the %s scenario', (name, expected) => {
     const { setup: scenario } = combatScenarios[name];
     const match = setup(scenario);

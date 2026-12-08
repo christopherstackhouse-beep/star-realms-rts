@@ -22,7 +22,9 @@ Each shot deals catalog Combat multiplied by its firing interval divided by the 
 
 Ships assigned to trade use friendly sensor contacts to evaluate their current route. Each known armed ship gets a planning buffer of 65 map units beyond its effective weapon range. Traders keep following a clear route and review threatened routes at most once per simulated second during a leg. A detour must fit both budgets, 40% longer than the ordinary route and at most 360 extra map units. The route still uses the regular movement and terrain rules.
 
-When the route is unsafe, a trader heads to its dock or an accessible refuge near home and suspends trade. Losing sensor contact preserves the last observed location until a friendly sensor confirms it is clear or witnesses the ship's disablement. A blockaded trader can move to a safe sensor vantage after six simulated seconds to recheck a remembered threat. It stays suspended while waiting there. When range or terrain leaves no safe vantage, clearance depends on other friendly sensors. Resumption requires three simulated seconds of viable routing. Moving threats can still force another route review.
+When the route is unsafe, a trader heads to its dock or an accessible refuge near home. It is safely blockaded only when its current position is outside all known danger buffers. If a conventional retreat fails inside danger, the emergency planner looks for a terrain-safe course that increases separation. It can cross a known danger buffer when it has no clean exit. The scout reports **Trapped** and retries on the normal one-second review interval when it cannot find improving movement. Losing sensor contact preserves the last observed location until a friendly sensor confirms it is clear or witnesses the ship's disablement. A blockaded trader can move to a safe sensor vantage after six simulated seconds to recheck a remembered threat. It stays suspended while waiting there. When range or terrain leaves no safe vantage, clearance depends on other friendly sensors. Resumption requires three simulated seconds of viable routing. Moving threats can still force another route review.
+
+The simulation checks distance to the current waypoint during route reviews. After three seconds without meaningful progress, it records the failed approach and tries an alternative. A failed heading is avoided locally for eight seconds. Loading, arrival and intentional stationary waiting have no active waypoint and are excluded from stall detection. The emergency planner samples a bounded set of headings, so a difficult layout can still require more room, different enemy positions or recon support.
 
 Automatic evasion preserves cargo. A loaded ship that reaches its dock deposits the load once, including when the next outbound trip is blocked. Manual movement cancels the trade run and retains the existing manual cargo-discard behavior. Resume Auto Trade begins a fresh trip and checks any known threats. Disabled ships stop all active behavior and lose their cargo and sensor contribution. Their stable contract, ownership and named fleet membership remain. The player HUD tracks active and contracted capacity separately.
 
@@ -41,7 +43,8 @@ Open **Settings → Local combat sandbox** or append `?sandbox=duel` to the clie
 | Mixed economic and combat fleets | `?sandbox=mixed` |
 | Battle Blob against smaller ships | `?sandbox=blob` |
 | Explorer Last Stand | `?sandbox=lastStand` |
-| Trade route under attack | `?sandbox=tradeRaid` |
+| Active Trade Route Raid | `?sandbox=tradeRaid` |
+| Stationary Trade Route Blockade | `?sandbox=tradeBlockade` |
 | Homeworld siege | `?sandbox=siege` |
 
 Scenarios instantiate an independent local simulation. Each opens paused at 1× with a description of its starting fleets and the behavior to watch. **Resume** and **Pause** control playback. Choose 0.25×, 0.5×, 1× or 2×, or use **Advance 1 second** to process 20 fixed ticks while paused. A match that ends during a step stops on its final tick. The camera and inspection remain available while paused. Orders entered while paused are queued until simulation advances.
@@ -52,11 +55,14 @@ Expand **Combat event log** to see up to the latest 200 simulation events, newes
 
 Authoritative rooms have no sandbox controls or journal and ignore client-provided scenario options.
 
-### Trade Route Raid playtest
+### Trade Route Raid and Blockade
 
-At `?sandbox=tradeRaid`, choose a playback speed and **Resume**. The five Scouts start unopposed. **Deploy raiders** becomes available after the first 0.25 Trade delivery. Deploy the raiders, open **Combat event log**, and watch the traders retreat or suspend. **Withdraw raiders** removes the raiding fleet on the next simulation tick. Give the Scouts time to verify that the approach is clear, then watch for **Trade resumed** and a new deposit. The log also records **Trade rerouted** when an efficient detour is available. **Reset scenario** restores the initial unopposed conditions.
+Both scenarios start with five Scouts trading unopposed. **Deploy raiders** unlocks after the first 0.25 Trade delivery. **Withdraw raiders** removes the hostiles on the next simulation tick, and **Reset scenario** restores the unopposed setup.
 
-The original raid permanently placed raiders partway along the route. A Scout would retreat out of the proximity check, wait for the local safety timer, and start the same obstructed route again. A 90-second run repeated that cycle 12 times for the lead Scout and delivered zero Trade. In the revised sandbox, five Scouts delivered 1.25 Trade before the raid, stayed blockaded through a persistent threat, and delivered another 1.25 after withdrawal. The raid controls are local scenario inputs and are excluded from authoritative room commands.
+- **Trade Route Raid** deploys three aggressive Blob Fighters that prioritize currently detected trading ships and return to their starting area after losing contact or reaching their normal pursuit limit. They can acquire a new target automatically. Attacks still require the normal weapon range and cooldown. The log reports acquisition, pursuit and resolved weapon damage.
+- **Trade Route Blockade** deploys three stationary Blob Fighters that cover the moon approach. Watch for trade suspension, then withdraw the raiders and wait for clearance, resumption and the next delivery. The log distinguishes rerouting, retreat, failed navigation, emergency evasion, trapped ships and safe suspension.
+
+Earlier versions prevented the stationary fighters from pursuing by using Hold Position. The retreat planner also treated an empty route as a safe arrival. A stationary Scout could still be inside overlapping danger buffers or physically unable to reach its next waypoint. Active raids now use the regular combat engine with a sandbox-only mission. Trade avoidance runs in the shared simulation. The raid controls and mission setup are local scenario inputs and are excluded from authoritative room commands.
 
 ## Performance measurement
 

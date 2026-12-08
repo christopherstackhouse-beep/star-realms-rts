@@ -266,6 +266,7 @@ export class Combat {
     const canPursue = state.stance !== 'hold' && state.mission !== 'move';
     const possible = (entity: Entity) =>
       this.canDamage(ship.owner, entity) && this.visible(ship.owner, entity.id) &&
+      (state.mission !== 'raid' || ('ship' in entity && entity.ship.tradeRun !== null)) &&
       (edgeDistance(ship.position, entity) <= range || (canPursue &&
         edgeDistance(anchor, entity) <= leash && distance(anchor, ship.position) <= leash));
 
@@ -314,10 +315,11 @@ export class Combat {
     const target = range > 0 ? this.pick(ship, range, state.anchor) : undefined;
     if (!target) {
       state.targetId = null;
+      state.pursuingRaidTarget = false;
       if (state.resumeRoute) {
         const next = state.resumeRoute[0];
         ship.route = next ? [...this.route(ship, next), ...state.resumeRoute.slice(1)]
-          : (state.mission === 'defend' || state.mission === 'attack-move') && distance(ship.position, state.anchor) > 3 ? this.route(ship, state.anchor) : [];
+          : (state.mission === 'defend' || state.mission === 'attack-move' || state.mission === 'raid') && distance(ship.position, state.anchor) > 3 ? this.route(ship, state.anchor) : [];
         state.resumeRoute = null;
       }
       if (escort && distance(ship.position, escort.position) > rules.escortSpacing * 1.35) {
@@ -326,13 +328,26 @@ export class Combat {
       return;
     }
 
+    if (state.targetId !== target.id) {
+      state.pursuingRaidTarget = false;
+      if (state.mission === 'raid') {
+        this.journal?.record(tick, { kind: 'raid-acquired', source: shipAsset(ship), target: asset(target) },
+          this.observed(ship) && this.observed(target));
+      }
+    }
     state.targetId = target.id;
     const inRange = edgeDistance(ship.position, target) <= range;
     if (!inRange) {
       if (state.resumeRoute === null) state.resumeRoute = [...ship.route];
       this.approach(ship, target.position, ('home' in target ? target.radius : 0) + range * 0.76, tick);
+      if (state.mission === 'raid' && ship.route.length && !state.pursuingRaidTarget) {
+        state.pursuingRaidTarget = true;
+        this.journal?.record(tick, { kind: 'raid-pursuit', source: shipAsset(ship), target: asset(target) },
+          this.observed(ship) && this.observed(target));
+      }
       return;
     }
+    state.pursuingRaidTarget = false;
     if (state.resumeRoute !== null) ship.route = [];
     if (!ship.route.length) ship.speed = 0;
     if (tick < state.nextShot) return;

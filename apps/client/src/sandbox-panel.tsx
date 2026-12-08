@@ -25,11 +25,17 @@ function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: Comba
       : 'Targets outside sensor coverage'}</div>
   </>;
   if (entry.kind === 'outcome') return <strong>{entry.winner === null ? 'Draw' : entry.winner === 'a' ? 'Victory' : 'Defeat'}</strong>;
-  const labels = {
-    disabled: 'Disabled', 'trade-evading': 'Trade evasion', 'trade-rerouted': 'Trade rerouted',
-    'trade-suspended': 'Trade suspended', 'trade-resumed': 'Trade resumed',
-  };
-  return <><strong>{labels[entry.kind]}</strong> · {name(entry.ship)}</>;
+  if ('ship' in entry) {
+    const labels = {
+      disabled: 'Disabled', 'trade-evading': 'Trade retreat', 'trade-rerouted': 'Trade rerouted',
+      'trade-suspended': 'Trade suspended', 'trade-resumed': 'Trade resumed',
+      'trade-emergency': 'Emergency evasion', 'trade-trapped': 'Trapped · retrying',
+      'trade-navigation-failed': 'Navigation attempt failed',
+    };
+    return <><strong>{labels[entry.kind]}</strong> · {name(entry.ship)}</>;
+  }
+  return <><strong>{entry.kind === 'raid-acquired' ? 'Raider acquired target' : 'Raider pursuit'}</strong>
+    <div>{name(entry.source)} → {name(entry.target)}</div></>;
 }
 
 export function SandboxPanel({ scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
@@ -89,7 +95,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
         <button onClick={restart}>Reset scenario</button>
         <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>
       </div>
-      {scenario === 'tradeRaid' && <button disabled={finished || session.current.deposits.length === 0}
+      {(scenario === 'tradeRaid' || scenario === 'tradeBlockade') && <button disabled={finished || session.current.deposits.length === 0}
         onClick={() => { if (session.setSandboxRaid(!raidActive)) setRaidActive(!raidActive); }}>
         {raidActive ? 'Withdraw raiders' : 'Deploy raiders'}
       </button>}
