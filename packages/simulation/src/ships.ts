@@ -6,7 +6,7 @@ import type { Catalog } from './catalog';
 import { tradeAmount } from './currency';
 import { clearSegment } from './navigation';
 
-export type UnitDesign = Catalog['units'][number];
+export type UnitDesign = Catalog['units'][number] & { readonly sandboxBattery?: boolean };
 
 export interface TradeRun {
   readonly phase: 'outbound' | 'loading' | 'returning';
@@ -29,7 +29,7 @@ export interface ShipCombat {
   disabledAt: number | null;
   stance: Stance;
   priority: TargetPriority;
-  mission: 'defend' | 'raid' | 'move' | 'attack-move' | 'escort' | 'retreat' | 'hold';
+  mission: 'reform' | 'defend' | 'raid' | 'move' | 'attack-move' | 'escort' | 'retreat' | 'hold';
   anchor: Point;
   escortId: string | null;
   designated: { id: string; origin: Point } | null;
@@ -38,6 +38,8 @@ export interface ShipCombat {
   pursuingRaidTarget: boolean;
   nextShot: number;
   nextRoute: number;
+  adjustAt: number;
+  correction: Point | null;
 }
 
 export interface Ship {
@@ -105,7 +107,7 @@ export function spawnShip(
     combat: {
       hull: unit.hull, disabledAt: null, stance: 'defensive', priority: 'balanced', mission: 'defend',
       anchor: position, escortId: null, designated: null, targetId: null, resumeRoute: null,
-      pursuingRaidTarget: false, nextShot: 0, nextRoute: 0,
+      pursuingRaidTarget: false, nextShot: 0, nextRoute: 0, adjustAt: 0, correction: null,
     },
   };
 }

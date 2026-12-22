@@ -4,3 +4,11 @@ Approved direction: real-time 2.5D, 15–25 minutes, neutral homeworlds, shared 
 Superseded: manual offensive self-scrap; unconditional redeployment after capacity loss; random forced discard target; faction bases producing ships. No general owned-card scrapping.
 
 Implementation assumptions requiring validation: map coordinates, construction/sensor/range units, exact route loading times, capture reset on departure, same-tick command tie ordering, ready queue order, fallback if assigned fleet deleted, base regeneration rate, station passive income, non-offensive self-scrap semantics and typed exceptional ability details. Resolve before affected milestone, not by silently guessing. Original card data is inherited from prior draft, not independently reverified in this package; Blob World defense flagged in prior work. Legacy database contains descriptions and numeric fields that may not fully reflect later approved rules; design docs take priority and discrepancies must be reported. Weapon ranges labeled as relative in prior discussion but numeric in database; normalize before M3. No gameplay or performance benchmarks yet.
+
+## M03.4 approved decisions
+
+Use separate physical sizes and combat roles, soft spacing, preferred engagement distances and continuous close-range effectiveness for standard weapons. [Provisional assignments and tests](MILESTONE_03_4.md) remain subject to manual balance review.
+
+### Future wreckage
+
+A disabled ship will leave a damaged hull, debris and effects at its disablement site. Wreckage persists through repair and any wait for fleet capacity until the ship redeploys from its owner's homeworld. It respects sensor visibility, cannot be targeted and never blocks movement. Friendly wreckage should support inspection of recovery progress. Recovery, wreckage, and destruction animation remain deferred.

@@ -62,7 +62,7 @@ describe('local combat sandbox diagnostics', () => {
   it('keeps revealed ships outside sensor coverage ineligible and rejects taking control of them', () => {
     const setup: SandboxSetup = { ships: [
       { owner: 'a', unitId: 'viper', x: 2200, y: 2050, stance: 'aggressive' },
-      { owner: 'b', unitId: 'viper', x: 2400, y: 2050, stance: 'aggressive' },
+      { owner: 'b', unitId: 'viper', x: 2500, y: 2050, stance: 'aggressive' },
     ] };
     const revealed = matchFor(setup);
     const fogged = matchFor(setup);

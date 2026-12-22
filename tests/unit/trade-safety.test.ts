@@ -52,7 +52,7 @@ describe('threat-aware trade routes', () => {
     const match = makeMatch({ autoTrade: true, ships: [scout, hostile] });
     const expectedClearance = weaponRange(catalog.units.find(unit => unit.id === hostile.unitId)!) + combatBalance.tradeSafety.weaponBuffer;
     let closest = Infinity;
-    for (let tick = 0; tick < 630; tick++) {
+    for (let tick = 0; tick < 680; tick++) {
       match.step();
       closest = Math.min(closest, distance(traders(match)[0]!, hostile));
     }
@@ -65,7 +65,7 @@ describe('threat-aware trade routes', () => {
   });
 
   it('uses the same safety rules for an armed ship explicitly assigned to trade', () => {
-    const match = makeMatch({ ships: [{ ...scout, unitId: 'patrol_mech' }, hostile] });
+    const match = makeMatch({ ships: [{ ...scout, unitId: 'patrol_mech' }, { ...hostile, y: 1260 }] });
     const id = traders(match)[0]!.id;
     expect(send(match, 'a', { type: 'trade', enabled: true, shipIds: [id] })).toEqual({ accepted: true });
     advance(match, 320);
@@ -136,7 +136,7 @@ describe('threat-aware trade routes', () => {
 
   it('lets a pursued Scout escape outside firing range with full hull', () => {
     const setup = combatScenarios.tradeRaid.setup;
-    const match = makeMatch({ ...setup, raiders: [{ ...setup.raiders[0]!, x: 850, y: 1340 }] });
+    const match = makeMatch({ ...setup, raiders: [{ ...setup.raiders[0]!, x: 950, y: 1400 }] });
     advance(match, 490);
     expect(match.setSandboxRaid(true)).toBe(true);
     advance(match, 400);

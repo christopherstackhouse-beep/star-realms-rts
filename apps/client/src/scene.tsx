@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Point, ShipProjection } from '@star-realms/protocol';
 import type { Battlefield } from '@star-realms/simulation';
 import type { BattlefieldCamera } from './camera';
-import { drawCombatEffects } from './combat-effects';
+import { drawCombatEffects, drawDiagnostic } from './combat-effects';
 import { bindFieldControls } from './controls';
 import type { FieldActions } from './controls';
 import { createFallbackRenderer, drawMinimap } from './render-2d';
@@ -132,6 +132,12 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
           session.current.combatEffects, tickRate, universeTick / tickRate +
           (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000));
+        if (session.diagnostics) {
+          const selected = currentActions.current.selected;
+          const ship = rendered.find(item => selected.has(item.id)) ?? rendered.find(item => item.owner === 'a');
+          const info = ship && session.diagnostic(ship.id);
+          if (ship && info) drawDiagnostic(effectsContext, camera, width, height, ship, info);
+        }
         if (host!.dataset.healthBars !== String(stats.bars)) host!.dataset.healthBars = String(stats.bars);
         if (host!.dataset.combatEffects !== String(stats.displayed)) host!.dataset.combatEffects = String(stats.displayed);
       }

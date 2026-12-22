@@ -55,6 +55,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
   const [paused, setPaused] = useState(clock.paused);
   const [speed, setSpeed] = useState(clock.speed);
   const [raidActive, setRaidActive] = useState(false);
+  const [diagnostics, setDiagnostics] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const rate = session.current.tickRate;
   const unit = inspected && units.get(inspected.unitId);
@@ -91,6 +92,10 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
       </div>
       <label className="sandbox-reveal"><input type="checkbox" checked={reveal}
         onChange={event => setReveal(event.target.checked)} /> Reveal Battlefield</label>
+      <label className="sandbox-reveal"><input type="checkbox" checked={diagnostics}
+        onChange={event => { session.diagnostics = event.target.checked; setDiagnostics(session.diagnostics); }} />
+        Range diagnostics</label>
+      {diagnostics && <small>Select a ship · Solid maximum / dashed preferred · Size 0–5 · Target distance and damage %</small>}
       <div className="button-pair">
         <button onClick={restart}>Reset scenario</button>
         <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>

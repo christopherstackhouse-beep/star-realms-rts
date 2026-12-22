@@ -10,15 +10,15 @@ Armed combat deployments start Defensive around their spawn near the homeworld. 
 
 ## Prototype balance
 
-The adjustments live in [PROTOTYPE_COMBAT.json](../data/combat/PROTOTYPE_COMBAT.json). Runtime weapon radius is three times legacy range. Ship sensor radius is the greater of twice catalog sensor radius and effective weapon range plus 30 map units. Homeworlds sense 425 units from their centers. The current pursuit limits are 275 units from a defensive anchor, 550 for aggressive engagement and 1,000 for explicit Attack. Escorts aim to stay within 85 units of their assignment. Automatic gunfire and targeting respect current friendly sensor contacts. Terrain blocks movement. The hitscan prototype has no terrain line-of-sight check, projectile travel time or ammunition.
+The adjustments live in [PROTOTYPE_COMBAT.json](../data/combat/PROTOTYPE_COMBAT.json). [M03.4 profiles](MILESTONE_03_4.md) specify weapon radius by role and ship. Sensors use the greater of twice catalog radius and weapon range plus 85, with a 410-unit Scout override. Homeworlds sense 425 units from their centers. The current pursuit limits are 275 units from a defensive anchor, 550 for aggressive engagement and 1,000 for explicit Attack. Escorts aim to stay within 85 units of their assignment. Automatic gunfire and targeting respect current friendly sensor contacts. Terrain blocks movement. The hitscan prototype has no terrain line-of-sight check, projectile travel time or ammunition.
 
-Each shot deals catalog Combat multiplied by its firing interval divided by the configured combat interval of 10 seconds. Cooldowns use simulation ticks. The theoretical damage below assumes uninterrupted fire against a target that remains eligible throughout the interval. Ship ranges use center distance. Homeworld range measures from the surface of its circular footprint.
+Each standard shot starts with catalog Combat multiplied by its firing interval divided by the configured combat interval of 10 seconds. Cooldowns use simulation ticks. The full-effectiveness damage below assumes uninterrupted fire against a target that remains eligible throughout the interval. Ship ranges use center distance. Homeworld range measures from the surface of its circular footprint.
 
 | Ship | Effective weapon range | Firing interval | Damage per shot | Damage per 10 seconds |
 | --- | ---: | ---: | ---: | ---: |
-| Viper | 75 | 1 s | 0.1 | 1 |
-| Corvette | 120 | 1.25 s | 0.125 | 1 |
-| Battle Blob | 240 | 2.5 s | 2 | 8 |
+| Viper | 200 | 1 s | 0.1 | 1 |
+| Corvette | 300 | 1.25 s | 0.125 | 1 |
+| Battle Blob | 500 | 2.5 s | 2 | 8 |
 
 Ships assigned to trade use friendly sensor contacts to evaluate their current route. Each known armed ship gets a planning buffer of 65 map units beyond its effective weapon range. Traders keep following a clear route and review threatened routes at most once per simulated second during a leg. A detour must fit both budgets, 40% longer than the ordinary route and at most 360 extra map units. The route still uses the regular movement and terrain rules.
 
@@ -46,6 +46,10 @@ Open **Settings → Local combat sandbox** or append `?sandbox=duel` to the clie
 | Active Trade Route Raid | `?sandbox=tradeRaid` |
 | Stationary Trade Route Blockade | `?sandbox=tradeBlockade` |
 | Homeworld siege | `?sandbox=siege` |
+| Engagement Range Comparison | `?sandbox=ranges` |
+| Fighter Swarm vs Capital Ship | `?sandbox=swarm` |
+| Screened Capital Ship | `?sandbox=screened` |
+| Long-Range Harassment | `?sandbox=harassment` |
 
 Scenarios instantiate an independent local simulation. Each opens paused at 1× with a description of its starting fleets and the behavior to watch. **Resume** and **Pause** control playback. Choose 0.25×, 0.5×, 1× or 2×, or use **Advance 1 second** to process 20 fixed ticks while paused. A match that ends during a step stops on its final tick. The camera and inspection remain available while paused. Orders entered while paused are queued until simulation advances.
 
@@ -66,4 +70,4 @@ Earlier versions prevented the stationary fighters from pursuing by using Hold P
 
 ## Performance measurement
 
-A Node.js run stepped 100 Imperial Fighters against 100 Blob Fighters for 400 ticks and generated both player projections each tick. Across 380 samples after warm-up, median time was 1.35 ms and p95 was 6.23 ms against a 50 ms tick interval. The battle disabled 140 ships and produced up to 192 combat event records across both projections at one time. These timings cover the simulation and projections on the development host. Browser rendering and transport are separate costs.
+The earlier M03 benchmark used a Node.js run that stepped 100 Imperial Fighters against 100 Blob Fighters for 400 ticks and generated both player projections each tick. Across 380 samples after warm-up, median time was 1.35 ms and p95 was 6.23 ms against a 50 ms tick interval. The battle disabled 140 ships and produced up to 192 combat event records across both projections at one time. These timings cover the simulation and projections on the development host. Browser rendering and transport are separate costs.

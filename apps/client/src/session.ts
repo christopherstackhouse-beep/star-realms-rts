@@ -73,6 +73,12 @@ export class BattlefieldSession {
     return this.sandboxClock !== null && this.adapter.setSandboxRaid(active);
   }
 
+  diagnostics = false;
+
+  diagnostic(id: string) {
+    if (this.sandboxClock && this.diagnostics) return this.adapter.sandboxDiagnostic(id, this.reveal);
+  }
+
   getSandboxLog() {
     return this.sandboxClock ? this.adapter.getSandboxLog(this.reveal) : [];
   }

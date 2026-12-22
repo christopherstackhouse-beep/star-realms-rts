@@ -9,6 +9,7 @@ export interface SandboxShip extends Point {
   readonly unitId: string;
   readonly stance?: Stance;
   readonly hull?: number;
+  readonly battery?: boolean;
   readonly raid?: boolean;
 }
 export interface SandboxSetup {
@@ -24,7 +25,42 @@ function squad(owner: PlayerId, unitId: string, x: number, y: number, size: numb
   }));
 }
 
+function capitalSetup(screen: boolean): SandboxSetup {
+  return { ships: [
+    ...squad('a', 'dreadnaught', 2200, 2000, 1),
+    ...(screen ? squad('a', 'patrol_mech', 2310, 2000, 2) : []),
+    ...squad('b', 'imperial_fighter', 2440, 2000, 8),
+  ] };
+}
+
 export const combatScenarios = {
+  ranges: {
+    label: 'Engagement Range Comparison',
+    description: 'Viper, Corvette and Battle Blob approach stationary targets in separate lanes. Compare their firing distances.',
+    focus: { x: 2260, y: 2000 },
+    setup: { ships: ['viper', 'corvette', 'battle_blob'].flatMap((unitId, index) => [
+      ...squad('a', unitId, 2400 - [200, 300, 500][index]!, 1650 + index * 350, 1),
+      { owner: 'b' as const, unitId: 'stealth_needle', x: 2400, y: 1650 + index * 350, stance: 'hold' as const },
+    ]) },
+  },
+  swarm: {
+    label: 'Fighter Swarm vs Capital Ship',
+    description: 'Eight Imperial Fighters close on a lone Dreadnaught. Watch its damage fall at point-blank range.',
+    focus: { x: 2360, y: 2000 }, setup: capitalSetup(false),
+  },
+  screened: {
+    label: 'Screened Capital Ship',
+    description: 'Two anti-fighter Patrol Mechs screen the same Dreadnaught. Compare hull loss against the same eight fighters.',
+    focus: { x: 2360, y: 2000 }, setup: capitalSetup(true),
+  },
+  harassment: {
+    label: 'Long-Range Harassment',
+    description: 'A sandbox Corvette with an 800-unit artillery battery fires light shots beyond two Vipers’ sensors. Order it closer to test the penalty.',
+    focus: { x: 2300, y: 2000 }, setup: { ships: [
+      { owner: 'a', unitId: 'corvette', battery: true, x: 1820, y: 2000, stance: 'aggressive' },
+      ...squad('b', 'viper', 2610, 2000, 2),
+    ] },
+  },
   duel: {
     label: 'Viper duel', description: 'One full-hull Viper per side. Compare equal weapon damage and firing cadence.',
     focus: { x: 2295, y: 2000 },
@@ -39,8 +75,8 @@ export const combatScenarios = {
     label: 'Mixed fleets', description: 'Four friendly Scouts trade behind four Vipers. Four hostile Vipers start at full hull with the same range and damage. Watch the Vipers engage as the Scouts divert or suspend trade.',
     focus: { x: 1030, y: 1810 },
     setup: { autoTrade: true, ships: [
-      ...squad('a', 'scout', 1050, 1971, 4), ...squad('a', 'viper', 1060, 1790, 4),
-      ...squad('b', 'viper', 1200, 1790, 4),
+      ...squad('a', 'scout', 1050, 1971, 4), ...squad('a', 'viper', 1060, 1690, 4),
+      ...squad('b', 'viper', 1200, 1690, 4),
     ] },
   },
   blob: {
@@ -53,7 +89,7 @@ export const combatScenarios = {
     focus: { x: 2260, y: 1985 },
     setup: { ships: [
       { owner: 'a', unitId: 'explorer', x: 2240, y: 1985, hull: 1.1 },
-      ...squad('b', 'imperial_fighter', 2290, 1985, 3),
+      ...squad('b', 'imperial_fighter', 2290, 1985, 3).map(ship => ({ ...ship, stance: 'hold' as const })),
     ] },
   },
   tradeRaid: {
@@ -90,7 +126,7 @@ export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battl
   for (const [index, fixture] of setup.ships.entries()) {
     const unit = catalog.units.find(item => item.id === fixture.unitId && item.type === 'ship');
     if (!unit) throw new Error(`Unknown sandbox ship: ${fixture.unitId}`);
-    const ship = spawnShip(`${fixture.owner}-${group}-${index + 1}`, fixture.owner, unit, fixture, field, [...occupied, ...ships]);
+    const ship = spawnShip(`${fixture.owner}-${group}-${index + 1}`, fixture.owner, fixture.battery ? { ...unit, sandboxBattery: true } : unit, fixture, field, [...occupied, ...ships]);
     if (!ship) throw new Error('No safe sandbox berth');
     ship.combat.stance = fixture.stance ?? 'defensive';
     ship.combat.hull = Math.max(0.01, Math.min(fixture.hull ?? unit.hull, unit.hull));

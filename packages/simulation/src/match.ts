@@ -197,6 +197,10 @@ export class Match implements MatchEndpoint {
   }
 
   /** Local tooling only. The server exclusively sends getProjection(). */
+  sandboxDiagnostic(id: string, reveal: boolean) {
+    return this.combat.sandboxDiagnostic(id, reveal);
+  }
+
   getDevelopmentShips() {
     return this.ships.filter(ship => ship.combat.disabledAt === null).map(projectShip);
   }
@@ -352,8 +356,8 @@ export class Match implements MatchEndpoint {
         const ships = manualShips(order.type === 'formation' ? order.shipIds : fleet!.ships);
         this.movement.reform(ships, order.formation);
         for (const ship of ships) {
-          if (ship.combat.mission === 'defend' && ship.combat.resumeRoute === null) {
-            ship.combat.anchor = ship.route.at(-1) ?? ship.position;
+          if (ships.length > 1 && (ship.combat.mission === 'defend' || ship.combat.mission === 'reform')) {
+            this.combat.mission(ship, 'reform', ship.route.at(-1) ?? ship.position);
           }
         }
         break;

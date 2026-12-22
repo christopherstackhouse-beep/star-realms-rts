@@ -60,7 +60,8 @@ test('pauses a duel, offers fixed stepping and shows visible effects and tactica
   await page.getByLabel('Targeting priority').selectOption('ships');
   await page.getByRole('button', { name: 'Attack', exact: true }).click();
   await expect(page.getByText('Choose a hostile target')).toBeVisible();
-  const target = await battlefieldPoint(page, 2330, 2000);
+  // Repositioning changes the hostile's coordinates after the first shot.
+  const target = await battlefieldPoint(page, 2368, 2000);
   await page.mouse.click(target.x, target.y);
   await page.getByRole('button', { name: 'Advance 1 second' }).click();
   await expect(page.getByRole('status')).toHaveText('Order received');
@@ -174,4 +175,19 @@ test('shows active raider target acquisition, pursuit, and weapon damage in the 
   await expect(log.getByText('Raider pursuit').first()).toBeAttached({ timeout: 15_000 });
   await expect(log.getByText('Weapon damage').first()).toBeAttached({ timeout: 15_000 });
   await expect(log).toContainText(/Scout.*lost/);
+});
+
+test('opens the four combat trials with diagnostics opt-in and independent playback', async ({ page }) => {
+  await page.goto('/?sandbox=ranges');
+  const controls = sandbox(page);
+  for (const id of ['ranges', 'swarm', 'screened', 'harassment']) {
+    await controls.getByLabel('Local combat sandbox').selectOption(id);
+    const diagnostics = controls.getByLabel('Range diagnostics');
+    await expect(diagnostics).not.toBeChecked();
+    await diagnostics.check();
+    await expect(controls).toContainText('Solid maximum');
+    await controls.getByRole('button', { name: 'Advance 1 second' }).click();
+    await expect(simulationTime(page)).toHaveText('1.00 s');
+    await expect.poll(async () => Number(await stage(page).getAttribute('data-health-bars'))).toBeGreaterThan(0);
+  }
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CombatOrder, CommandPayload, PlayerId, ShipProjection } from '@star-realms/protocol';
 import { combatScenarios, getBattlefield, loadCatalog, Match, weaponPeriod, weaponRange } from '@star-realms/simulation';
 import { Combat } from '../../packages/simulation/src/combat';
-import { combatBalance } from '../../packages/simulation/src/combat-balance';
+import { combatBalance, effectiveness, profile } from '../../packages/simulation/src/combat-balance';
 import type { SandboxSetup, SandboxShip } from '../../packages/simulation/src/sandbox';
 import { spawnSandbox } from '../../packages/simulation/src/sandbox';
 import { TradeRoutes } from '../../packages/simulation/src/trade';
@@ -40,9 +40,9 @@ function step(match: Match, ticks: number) {
 
 describe('prototype weapons and orders', () => {
   it('uses catalog hull, range and cadence and delivers the Combat budget in ten seconds', () => {
-    const match = setup({ ships: [fixture('a', 'viper', 2230, 2000, held), fixture('b', 'scout', 2305, 2000, held)] });
+    const match = setup({ ships: [fixture('a', 'viper', 2230, 2000, held), fixture('b', 'scout', 2430, 2000, held)] });
     expect(own(match, 'a')).toMatchObject({ hull: 3, maxHull: 3 });
-    expect(weaponRange(unit('viper'))).toBe(75);
+    expect(weaponRange(unit('viper'))).toBe(200);
     expect(weaponPeriod(unit('viper'), 20)).toBe(20);
     expect(weaponPeriod(unit('corvette'), 20)).toBe(25);
     match.step();
@@ -58,7 +58,7 @@ describe('prototype weapons and orders', () => {
 
   it('hold fires in range, never chases, and cannot fire beyond the boundary', () => {
     const match = setup({ ships: [
-      fixture('a', 'viper', 2200, 2000, held), fixture('b', 'scout', 2276, 2000, held),
+      fixture('a', 'viper', 2200, 2000, held), fixture('b', 'scout', 2401, 2000, held),
     ] });
     const before = own(match, 'a');
     step(match, 60);
@@ -89,7 +89,7 @@ describe('prototype weapons and orders', () => {
     const normal = new Match({ matchId: 'normal', seed: 4, catalog });
     expect(normal.getProjection('a').ships.filter(ship => ship.unitId === 'viper').every(ship => ship.stance === 'defensive')).toBe(true);
     const defenders = setup({ ships: [
-      fixture('a', 'viper', 2130, 2000), fixture('b', 'scout', 2250, 2000, held),
+      fixture('a', 'viper', 2130, 2000), fixture('b', 'scout', 2320, 2000, held),
     ] });
     const defender = own(defenders, 'a');
     step(defenders, 45);
@@ -127,7 +127,7 @@ describe('prototype weapons and orders', () => {
     const match = setup({ ships: [
       fixture('a', 'viper', 1820, 1980, { stance: 'aggressive' }),
       fixture('b', 'scout', 1980, 2018, { hull: 0.15, stance: 'hold' }),
-      fixture('b', 'scout', 2150, 2250, held),
+      fixture('b', 'scout', 2150, 2320, held),
     ] });
     const id = own(match, 'a').id;
     expect(combatOrder(match, 'a', [id], { kind: 'attack-move', target: { x: 2240, y: 1980 }, formation: 'balanced' })).toEqual({ accepted: true });
@@ -281,5 +281,133 @@ describe('trade disruption, Last Stand and fog', () => {
         view.ships.some(ship => ship.activity === expected) || view.outcome === expected;
     }
     expect(observed).toBe(true);
+  });
+});
+
+describe('M03.4 engagement profiles', () => {
+  it('covers every ship without arming support ships', () => {
+    for (const design of catalog.units.filter(item => item.type === 'ship')) {
+      expect(profile(design).range > 0).toBe(design.combat_value > 0);
+    }
+  });
+
+  it.each([
+    ['viper', 200, 140], ['corvette', 300, 240], ['battle_blob', 500, 425],
+    ['dreadnaught', 600, 510], ['missile_mech', 800, 740],
+  ] as const)('fires at the %s boundary, then settles in its preferred band', (id, radius, preferred) => {
+    const match = setup({ ships: [
+      fixture('a', id, 2650 - radius, 2000), fixture('b', 'command_ship', 2650, 2000, held),
+    ] });
+    expect(weaponRange(unit(id))).toBe(radius);
+    match.step();
+    expect(own(match, 'b').hull).toBeLessThan(18);
+    step(match, 90);
+    const ship = own(match, 'a');
+    expect(Math.abs(2650 - ship.x - preferred)).toBeLessThanOrEqual(combatBalance.positioning.tolerance);
+    expect(ship.moving).toBe(false);
+  });
+
+  it('interpolates weapon curves and scales only against smaller hulls', () => {
+    const heavy = unit('dreadnaught');
+    for (const [id, factor] of [['scout', 1], ['corvette', 1], ['battle_mech', .75],
+      ['battle_blob', .5], ['mothership', 0]] as const) {
+      expect(effectiveness(heavy, unit(id), 0)).toBeCloseTo(1 - .5 * factor);
+      expect(effectiveness(heavy, unit(id), 225)).toBeCloseTo(1 - .375 * factor);
+      expect(effectiveness(heavy, unit(id), 450)).toBe(1);
+    }
+    expect(effectiveness(unit('corvette'), heavy, 0)).toBe(1);
+    expect(effectiveness(unit('missile_mech'), unit('viper'), 300)).toBeCloseTo(.5);
+    for (const target of [null, ...catalog.units.filter(item => item.type !== 'ship')]) {
+      expect(effectiveness(heavy, target, 0)).toBe(1);
+    }
+  });
+
+  it('accumulates fractional close shots without rounding', () => {
+    const match = setup({ ships: [
+      fixture('a', 'corvette', 2200, 2000, held), fixture('b', 'viper', 2250, 2000, held),
+    ] });
+    step(match, 76);
+    expect(own(match, 'b').hull).toBeCloseTo(3 - 4 * .125 * .95, 10);
+  });
+
+  it('prefers fighters, locks on, then falls back when the fighter is disabled', () => {
+    const match = setup({ ships: [
+      fixture('a', 'corvette', 2200, 2000, held), fixture('b', 'scout', 2250, 2000, held),
+      fixture('b', 'viper', 2400, 2000, { ...held, hull: .2 }),
+    ] });
+    match.step();
+    expect(match.sandboxDiagnostic('a-sandbox-1', false)?.target?.id).toBe('b-sandbox-3');
+    step(match, 50);
+    expect(own(match, 'b').hull).toBeCloseTo(2 - .125 * .925);
+  });
+
+  it('prioritizes player-selected structures over role targets and applies full damage', () => {
+    const match = setup({ ships: [
+      fixture('a', 'battle_blob', 5140, 2000, held), fixture('b', 'corvette', 5050, 2000, held),
+    ] });
+    expect(order(match, 'a', { type: 'tactics', shipIds: ['a-sandbox-1'], stance: 'hold', priority: 'structures' }).accepted).toBe(true);
+    match.step();
+    expect(match.getProjection('b').own.authority).toBe(48);
+    expect(own(match, 'b').hull).toBe(5);
+  });
+
+  it('limits a capital ship to one correction while continuing to fire', () => {
+    const match = setup({ ships: [
+      fixture('a', 'dreadnaught', 2200, 2000), fixture('b', 'viper', 2290, 2000, held),
+    ] });
+    step(match, 105);
+    const corrected = own(match, 'a');
+    expect(corrected.x).toBeCloseTo(2200 - combatBalance.positioning.step);
+    step(match, 35);
+    expect(own(match, 'a').x).toBe(corrected.x);
+    expect(own(match, 'b').hull).toBeCloseTo(3 - 3 * .875);
+  });
+
+  it('opens lateral space and immediately yields to a formation move', () => {
+    const match = setup({ ships: [
+      fixture('a', 'viper', 2200, 1982), fixture('a', 'viper', 2200, 2018),
+      fixture('b', 'stealth_needle', 2340, 2000, held),
+    ] });
+    step(match, 45);
+    const first = own(match, 'a'), second = own(match, 'a', 1);
+    expect(second.y - first.y).toBeGreaterThan(44);
+    expect(order(match, 'a', { type: 'move', shipIds: [first.id, second.id],
+      target: { x: 2550, y: 2000 }, formation: 'spread' }).accepted).toBe(true);
+    step(match, 12);
+    expect(own(match, 'a').x).toBeGreaterThan(first.x);
+    expect(own(match, 'a', 1).x).toBeGreaterThan(second.x);
+    step(match, 160);
+    expect((own(match, 'a').x + own(match, 'a', 1).x) / 2).toBeCloseTo(2550);
+  });
+
+  it.each(['swarm', 'screened', 'ranges', 'harassment'] as const)('replays %s with identical projections and damage', name => {
+    const run = () => {
+      const match = setup(combatScenarios[name].setup);
+      step(match, 200);
+      return [match.getProjection('a'), match.getProjection('b'), match.getSandboxLog(true)];
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it('fans converging fighters across the firing arc without waiting to engage', () => {
+    const match = setup(combatScenarios.swarm.setup);
+    step(match, 100);
+    const fighters = match.getDevelopmentShips().filter(ship => ship.owner === 'b');
+    expect(fighters.length).toBeGreaterThanOrEqual(7);
+    expect(fighters.every(ship => ship.engagement)).toBe(true);
+    const ys = fighters.map(ship => ship.y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(230);
+    expect(own(match, 'a').hull).toBeLessThan(18);
+  });
+
+  it('isolates the test battery from normal Corvettes and hides the attacker under fog', () => {
+    const match = setup(combatScenarios.harassment.setup);
+    match.step();
+    expect(match.sandboxDiagnostic('a-sandbox-1', false)?.range).toBe(800);
+    expect(weaponRange(unit('corvette'))).toBe(300);
+    expect(match.getProjection('b').combatEffects[0]).toMatchObject({ kind: 'impact', faction: 'Neutral' });
+    expect(match.getProjection('b').ships.every(item => item.owner === 'b')).toBe(true);
+    expect(match.getProjection('b').combatEffects[0]?.from).toBeUndefined();
+    expect(new Match({ matchId: 'real', seed: 1, catalog }).sandboxDiagnostic('a-viper-1', true)).toBeUndefined();
   });
 });

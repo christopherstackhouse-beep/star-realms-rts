@@ -4,8 +4,8 @@ import { clampPoint, distance } from './battlefield';
 import type { Battlefield, Obstacle } from './battlefield';
 import type { Catalog } from './catalog';
 import type { CombatAsset, CombatContribution, CombatJournal } from './combat-journal';
-import { combatBalance as rules, sensorRange, weaponPeriod, weaponRange } from './combat-balance';
-import { findRoute } from './navigation';
+import { combatBalance as rules, effectiveness, profile, sensorRange, weaponPeriod, weaponRange } from './combat-balance';
+import { clearSegment, findRoute } from './navigation';
 import type { Ship } from './ships';
 import type { TradeRoutes } from './trade';
 
@@ -106,6 +106,20 @@ export class Combat {
 
   visible(player: PlayerId, id: string) { return this.seen[player].has(id); }
 
+  sandboxDiagnostic(id: string, reveal: boolean) {
+    const source = this.entities.get(id);
+    if (!this.journal || !source || !('ship' in source) || (!reveal && !this.visible('a', id))) return;
+    const { unit, combat } = source.ship;
+    const { role, size, preferred, range } = profile(unit);
+    const target = combat.targetId ? this.entities.get(combat.targetId) : undefined;
+    const visible = target && (reveal || this.visible('a', target.id));
+    const gap = visible ? edgeDistance(source.position, target) : 0;
+    return { role, size, preferred, range, target: visible ? {
+      ...point(target.position), id: target.id, gap,
+      factor: effectiveness(unit, 'ship' in target ? target.ship.unit : null, gap),
+    } : null };
+  }
+
   recentEffects(player: PlayerId) {
     return this.effects[player].flatMap(({ effect, source, target }) => {
       if (target && !target.startsWith('home:') && !this.visible(player, target) && !this.deathWitnesses.get(target)?.includes(player)) return [];
@@ -185,6 +199,7 @@ export class Combat {
     state.targetId = null;
     state.resumeRoute = null;
     state.nextRoute = 0;
+    state.correction = null;
   }
 
   designate(ship: Ship, targetId: string) {
@@ -263,7 +278,7 @@ export class Combat {
   private pick(ship: Ship, range: number, anchor: Point) {
     const state = ship.combat;
     const leash = state.stance === 'aggressive' ? rules.aggressiveLeash : rules.defensiveLeash;
-    const canPursue = state.stance !== 'hold' && state.mission !== 'move';
+    const canPursue = state.stance !== 'hold' && state.mission !== 'move' && state.mission !== 'reform';
     const possible = (entity: Entity) =>
       this.canDamage(ship.owner, entity) && this.visible(ship.owner, entity.id) &&
       (state.mission !== 'raid' || ('ship' in entity && entity.ship.tradeRun !== null)) &&
@@ -282,18 +297,31 @@ export class Combat {
     }
 
     const existing = state.targetId && this.entities.get(state.targetId);
-    if (existing && possible(existing)) return existing;
-    const score = (target: Entity) => {
-      const gap = edgeDistance(ship.position, target);
-      if ('ship' in target) {
-        const threat = weaponRange(target.ship.unit) >= distance(ship.position, target.position);
-        return gap + (threat ? -240 : 0) - (state.priority === 'ships' ? 220 : 0);
+    if (existing && possible(existing) && edgeDistance(ship.position, existing) <= range) return existing;
+    // Prefer immediate fire over a chase. Keep a valid pursuit if no shot is available.
+    const preferences = profile(ship.unit).targets;
+    let best: Entity | undefined;
+    let bestRank = Infinity;
+    let bestScore = Infinity;
+    const pursuing = existing && possible(existing) ? existing : undefined;
+    for (const candidate of this.nearbyTargets(ship.position, pursuing || !canPursue ? range : Math.max(range, leash * 2))) {
+      if (!possible(candidate)) continue;
+      const gap = edgeDistance(ship.position, candidate);
+      const role = 'ship' in candidate ? profile(candidate.ship.unit).role : 'structure';
+      const economic = 'ship' in candidate && candidate.ship.tradeRun !== null;
+      const preferred = state.priority === 'balanced' ? preferences.includes(role) || (economic && preferences.includes('support'))
+        : state.priority === 'ships' ? 'ship' in candidate : 'home' in candidate;
+      const threat = 'ship' in candidate && weaponRange(candidate.ship.unit) >= gap;
+      const rank = (gap > range ? 2 : 0) + (preferred ? 0 : 1);
+      const score = gap - (threat ? 240 : 0);
+      if (!best || rank < bestRank || (rank === bestRank &&
+          (score < bestScore || (score === bestScore && compareId(candidate, best) < 0)))) {
+        bestRank = rank;
+        best = candidate;
+        bestScore = score;
       }
-      return gap + (state.priority === 'structures' ? -350 : 180);
-    };
-    return this.nearbyTargets(ship.position, canPursue ? leash * 2 + range : range)
-      .filter(possible)
-      .sort((a, b) => score(a) - score(b) || compareId(a, b))[0];
+    }
+    return best ?? pursuing;
   }
 
   private engage(ship: Ship, tick: number, hits: Map<Entity, number>, shots?: Map<Entity, CombatContribution[]>) {
@@ -311,10 +339,12 @@ export class Combat {
     if (state.mission === 'attack-move' && state.resumeRoute === null && !state.targetId) {
       state.anchor = ship.position;
     }
+    if (state.mission === 'reform' && !ship.route.length) state.mission = 'defend';
     const range = weaponRange(ship.unit);
     const target = range > 0 ? this.pick(ship, range, state.anchor) : undefined;
     if (!target) {
       state.targetId = null;
+      state.correction = null;
       state.pursuingRaidTarget = false;
       if (state.resumeRoute) {
         const next = state.resumeRoute[0];
@@ -336,10 +366,29 @@ export class Combat {
       }
     }
     state.targetId = target.id;
-    const inRange = edgeDistance(ship.position, target) <= range;
-    if (!inRange) {
-      if (state.resumeRoute === null) state.resumeRoute = [...ship.route];
-      this.approach(ship, target.position, ('home' in target ? target.radius : 0) + range * 0.76, tick);
+    const gap = edgeDistance(ship.position, target);
+    if (gap <= range && tick >= state.nextShot) {
+      const period = weaponPeriod(ship.unit, this.balance.simulation_hz);
+      state.nextShot = tick + period;
+      const base = ship.unit.combat_value * period / (this.balance.combat_interval_s * this.balance.simulation_hz);
+      const factor = effectiveness(ship.unit, 'ship' in target ? target.ship.unit : null, gap);
+      this.collect(hits, target, base * factor, ship, shots);
+      this.emit(tick, 'beam', ship, target.position, target);
+    }
+    const fixedOrder = state.mission === 'move' || state.mission === 'reform' || state.mission === 'hold';
+    if (state.stance === 'hold' || (!state.designated && fixedOrder)) return;
+    if (escort && !state.designated && distance(ship.position, escort.position) > rules.escortSpacing * 1.35) {
+      this.approach(ship, escort.position, rules.escortSpacing, tick);
+      return;
+    }
+    const { preferred, adjust } = profile(ship.unit);
+    const { tolerance } = rules.positioning;
+    const leash = state.stance === 'aggressive' ? rules.aggressiveLeash : rules.defensiveLeash;
+    const pursue = gap > range || (adjust && gap > preferred + tolerance &&
+      (state.designated || edgeDistance(state.anchor, target) <= Math.max(range, leash)));
+    state.resumeRoute ??= [...ship.route];
+    if (pursue && (!escort || state.designated || edgeDistance(escort.position, target) <= preferred + rules.escortSpacing)) {
+      this.approach(ship, target.position, ('home' in target ? target.radius : 0) + preferred, tick);
       if (state.mission === 'raid' && ship.route.length && !state.pursuingRaidTarget) {
         state.pursuingRaidTarget = true;
         this.journal?.record(tick, { kind: 'raid-pursuit', source: shipAsset(ship), target: asset(target) },
@@ -348,14 +397,32 @@ export class Combat {
       return;
     }
     state.pursuingRaidTarget = false;
-    if (state.resumeRoute !== null) ship.route = [];
-    if (!ship.route.length) ship.speed = 0;
-    if (tick < state.nextShot) return;
-    const period = weaponPeriod(ship.unit, this.balance.simulation_hz);
-    state.nextShot = tick + period;
-    const damage = ship.unit.combat_value * period / (this.balance.combat_interval_s * this.balance.simulation_hz);
-    this.collect(hits, target, damage, ship, shots);
-    this.emit(tick, 'beam', ship, target.position, target);
+    if (!state.correction || ship.route[0] !== state.correction) {
+      ship.route = [];
+      ship.speed = 0;
+      if (!state.correction && adjust && !escort && state.mission !== 'raid' && tick >= state.adjustAt) {
+        this.space(ship, target, gap, preferred, tick);
+      }
+    }
+  }
+
+  // One short, unobstructed correction per engagement. Never chain retreats on target switches.
+  private space(ship: Ship, target: Entity, gap: number, preferred: number, tick: number) {
+    const { cooldownTicks, spacing, step, tolerance } = rules.positioning;
+    ship.combat.adjustAt = tick + cooldownTicks;
+    const from = ship.position;
+    const neighbor = this.grid.nearby(from, spacing).find(other => other.owner === ship.owner && other.id < ship.id);
+    const retreat = Math.min(step, Math.max(0, preferred - gap - tolerance));
+    if (!neighbor && !retreat) return;
+    const angle = Math.atan2(from.y - target.position.y, from.x - target.position.x);
+    const x = Math.cos(angle), y = Math.sin(angle);
+    const side = neighbor ? ((from.y - neighbor.position.y) * x - (from.x - neighbor.position.x) * y < 0 ? -1 : 1) : 0;
+    const lateral = side * Math.min(step, spacing / 2);
+    const radial = Math.min(retreat, Math.sqrt(step ** 2 - lateral ** 2));
+    const end = clampPoint({ x: from.x + radial * x - lateral * y, y: from.y + radial * y + lateral * x }, this.field, ship.radius);
+    if (edgeDistance(end, target) > weaponRange(ship.unit) || !clearSegment(from, end, this.field.obstacles, ship.radius)) return;
+    ship.route = [end];
+    ship.combat.correction = end;
   }
 
   private route(ship: Ship, destination: Point) {
@@ -368,10 +435,34 @@ export class Combat {
     const gap = distance(ship.position, destination);
     if (gap <= spacing) return;
     const ratio = spacing / gap;
-    const target = clampPoint({
+    let target = clampPoint({
       x: destination.x + (ship.position.x - destination.x) * ratio,
       y: destination.y + (ship.position.y - destination.y) * ratio,
     }, this.field, ship.radius);
+    // Fan out along the firing arc when several nearby ships converge.
+    // Only sample local crowding on route refresh, never on formation moves.
+    const state = ship.combat;
+    if (state.targetId && !state.escortId && state.mission !== 'raid' && profile(ship.unit).adjust) {
+      const separation = rules.positioning.spacing;
+      const nearby = this.grid.nearby(ship.position, separation * 3);
+      const dx = (ship.position.x - destination.x) / gap;
+      const dy = (ship.position.y - destination.y) / gap;
+      let pressure = 0;
+      for (const ally of nearby) {
+        if (ally.id === ship.id || ally.owner !== ship.owner || !('ship' in ally) ||
+            !weaponRange(ally.ship.unit) || ally.ship.combat.mission === 'move') continue;
+        const lateral = (ship.position.y - ally.position.y) * dx - (ship.position.x - ally.position.x) * dy;
+        pressure += Math.sign(lateral);
+      }
+      if (pressure) {
+        const angle = Math.atan2(dy, dx) + Math.sign(pressure) *
+          Math.min(.62, Math.acos(spacing / gap), Math.abs(pressure) * separation * .7 / spacing);
+        const alternative = clampPoint({
+          x: destination.x + spacing * Math.cos(angle), y: destination.y + spacing * Math.sin(angle),
+        }, this.field, ship.radius);
+        if (clearSegment(ship.position, alternative, this.field.obstacles, ship.radius + 3)) target = alternative;
+      }
+    }
     const end = ship.route.at(-1);
     if (!end || distance(end, target) > 16) ship.route = this.route(ship, target);
   }
