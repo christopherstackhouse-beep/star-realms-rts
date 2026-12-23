@@ -77,7 +77,7 @@ test('keeps the canvas and camera fixed as floating panels open, switch and clos
   expect(fleetIcon.height).toBe(30);
   await expect(fleet).toHaveAttribute('title', 'Fleet commands');
   await expect(page.locator('#hud-panel')).toHaveCount(0);
-  await expect(page.getByRole('img', { name: 'Fleet recovery (reserved)' })).toBeVisible();
+  await expect(tool(page, 'Recovery')).toBeVisible();
   await expect(page.getByText('Explorer', { exact: true })).toBeVisible();
   await expect(page.getByText('Command Relay', { exact: true })).toBeVisible();
 

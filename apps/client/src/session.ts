@@ -3,7 +3,7 @@ import { chooseFoundationCommand } from '@star-realms/ai';
 import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
 import { combatScenarios } from '@star-realms/simulation';
-import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
+import type { Catalog, CombatScenarioId, RecoveryAction } from '@star-realms/simulation';
 
 import { SandboxClock } from './sandbox-clock';
 
@@ -69,6 +69,15 @@ export class BattlefieldSession {
     this.ships = this.previous = this.visibleShips();
   }
 
+  recoveryAction(action: RecoveryAction) {
+    if (!this.sandboxClock || !this.adapter.sandboxRecovery(action)) return;
+    if (this.sandboxClock.paused) {
+      this.advance(performance.now());
+      this.previous = this.ships;
+      this.publish();
+    }
+  }
+
   setSandboxRaid(active: boolean) {
     return this.sandboxClock !== null && this.adapter.setSandboxRaid(active);
   }
@@ -103,6 +112,9 @@ export class BattlefieldSession {
 
   enqueue(payload: CommandPayload) {
     this.waiting.push(payload);
+    if (this.sandboxClock?.paused && ['reinforcement','fleet-rally','home-rally','reset-rally','clear-rally','disband','move-fleet'].includes(payload.type)) {
+      while (this.waiting.length && this.current.outcome === 'playing') this.advance(performance.now());
+    }
   }
 
   advance(now: number) {
@@ -117,7 +129,10 @@ export class BattlefieldSession {
       this.status = result.accepted ? 'Order received' :
         `Order rejected · ${action.type === 'purchase' && Object.hasOwn(purchaseMessages, result.reason)
           ? purchaseMessages[result.reason as PurchaseRejection] : result.reason.replaceAll('-', ' ')}`;
-      if (result.accepted && 'target' in action) this.lastTarget = action.target;
+      if (!result.accepted && (action.type === 'home-rally' || action.type === 'fleet-rally')) {
+        this.status = 'Rally rejected · choose open space away from terrain and map edges.';
+      }
+      if (result.accepted && 'target' in action && action.type !== 'home-rally' && action.type !== 'fleet-rally') this.lastTarget = action.target;
       probed = result.accepted && action.type === 'probe';
     }
 

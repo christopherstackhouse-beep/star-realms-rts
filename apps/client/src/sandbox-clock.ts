@@ -1,4 +1,4 @@
-export const SANDBOX_SPEEDS = [0.25, 0.5, 1, 2] as const;
+export const SANDBOX_SPEEDS = [0.25, 0.5, 1, 2, 5] as const;
 export type SandboxSpeed = typeof SANDBOX_SPEEDS[number];
 
 export class SandboxClock {

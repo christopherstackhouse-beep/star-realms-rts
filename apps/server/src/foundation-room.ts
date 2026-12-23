@@ -21,13 +21,16 @@ export class FoundationRoom extends Room {
   private readonly claimedPlayers = new Set<PlayerId>();
   private match!: Match;
 
-  onCreate() {
-    this.match = new Match({
+  protected createMatch() {
+    return new Match({
       matchId: this.roomId,
       seed: this.createSeed(),
       catalog: foundationCatalog(),
     });
+  }
 
+  onCreate() {
+    this.match = this.createMatch();
     this.onMessage(COMMAND_MESSAGE, (client, message: unknown) => {
       const player = this.seats.get(client.sessionId);
       if (player !== undefined) {

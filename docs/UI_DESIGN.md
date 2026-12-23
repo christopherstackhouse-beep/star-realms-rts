@@ -11,7 +11,7 @@ The battlefield fills the viewport above the Trade Row. The Trade Row is the sol
 
 Float Trade, Authority, active and contracted capacity, and match time along the top. Float the navigable minimap at the lower left, directly above the Trade Row. Passive labels and readouts allow pointer input through to the battlefield.
 
-Use a vertical icon toolbar at the upper left for fleet commands and named fleets, formations, camera, and settings. Reserve positions for recovery, construction, and strategic objectives. Desktop icons are 17 pixels in 30-pixel targets with 4-pixel gaps. Use descriptive tooltips and accessible names, and enlarge the targets on touch screens.
+Use a vertical icon toolbar at the upper left for fleet commands and named fleets, formations, camera, and settings. The second position opens Recovery. Reserve positions for construction and strategic objectives. Desktop icons are 17 pixels in 30-pixel targets with 4-pixel gaps. Use descriptive tooltips and accessible names, and enlarge the targets on touch screens.
 
 Start with every panel collapsed. Each panel opens directly to the right of its toolbar icon. Toggle it from the same icon or dismiss it with its close button. Opening a different tool replaces the active panel. Panel changes preserve the canvas size, camera aspect ratio, and view. The toolbar and panel can scroll in short viewports and end above the minimap. Touch selection and movement modes close the fleet panel so the next tap can reach the battlefield.
 
@@ -28,3 +28,9 @@ Trade Row inspection shows prototype range, firing cadence, sensor range and Las
 In Trade Route Raid and Trade Route Blockade, **Deploy raiders** unlocks after the first delivery and changes to **Withdraw raiders** while the raid is active. The fleet inspector distinguishes rerouting, return to safety, emergency evasion, trapped ships and safe suspension. The floating log records those transitions, failed routes and trade resumption, along with raider target acquisition and pursuit.
 
 In the local sandbox, Range diagnostics starts off. It tracks the inspected ship, first selected ship or first friendly ship. Solid cyan marks maximum range and dashed amber marks preferred distance. The dotted line and label identify a visible target, distance and standard damage factor. Reveal Battlefield affects inspection only. Normal play and authoritative projections omit these diagnostics.
+
+## M04.1 · Recovery and rally controls
+
+The circular repair icon shows the number of repairs and reserve ships. Tap it or the active capacity value for capacity details, warnings and the live roster. Ordinary purchase countdowns remain in the deployment queue. The list orders each section by deadline and then contract ID. Time rounds up to the next second. Select a row to center on a recorded loss, or return home for a new purchase. No invisible ship is created. Escape or the close control dismisses the panel without resizing the battlefield.
+
+Select the homeworld on the map or use **Select homeworld** in Fleet commands. Choose **Set Rally Point** and click or tap open ground. The independent fleet controls are below **Named fleets**. Placement temporarily hides sandbox controls, offers a visible cancel button and accepts Escape. The mint flag follows the selected object and disappears in cinematic mode. On narrow screens close the left panel to resume using the lab. The lab remains separate from Recovery.

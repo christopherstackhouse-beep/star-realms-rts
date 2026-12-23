@@ -3,13 +3,13 @@ import type { CSSProperties, ReactNode } from 'react';
 
 const tools = [
   { id: 'fleet', label: 'Fleet commands' },
+  { id: 'recovery', label: 'Recovery' },
   { id: 'formation', label: 'Fleet formations' },
   { id: 'camera', label: 'Camera controls' },
   { id: 'settings', label: 'Settings' },
 ] as const;
 
 const reservedTools = [
-  { id: 'recovery', label: 'Fleet recovery' },
   { id: 'construction', label: 'Base construction' },
   { id: 'objectives', label: 'Strategic objectives' },
 ] as const;
@@ -33,7 +33,8 @@ function HudIcon({ name }: { name: Icon }) {
     strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-export function HudTools({ active, onChange, children }: {
+export function HudTools({ active, onChange, children, badge }: {
+  badge: number;
   active: PanelId | null;
   onChange(panel: PanelId | null): void;
   children: ReactNode;
@@ -50,6 +51,7 @@ export function HudTools({ active, onChange, children }: {
             aria-controls={id === active ? 'hud-panel' : undefined}
             onClick={() => onChange(id === active ? null : id)}>
             <HudIcon name={id} />
+            {id === 'recovery' && badge > 0 && <span className="repair-count" title="Ships in recovery">{badge}</span>}
           </button>
         ))}
         {reservedTools.map(({ id, label }) => (

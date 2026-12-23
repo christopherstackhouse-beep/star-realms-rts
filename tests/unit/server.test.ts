@@ -238,11 +238,21 @@ it('runs the same movement and economy over Colyseus while isolating each player
     joinedB.send(COMMAND_MESSAGE, raidOrder);
     expect(local.submit('b', raidOrder)).toEqual({ accepted: true });
     expect(await raidReceipt).toEqual({ accepted: true });
+    const recoveryViews: PlayerProjection[] = [];
+    const observe = joinedA.onMessage<PlayerProjection>(PROJECTION_MESSAGE, snapshot => {
+      if (snapshot.recovery.some(job => job.shipId === 'a-viper-1')) recoveryViews.push(snapshot);
+    });
     const observedTick = checkTick + 1_700;
     const localRaidA = waitForTick(joinedA, observedTick);
     const localRaidB = waitForTick(joinedB, observedTick);
     for (let tick = checkTick; tick < observedTick; tick++) { room.step(); local.step(); }
     const [raidA, raidB] = await Promise.all([localRaidA, localRaidB]);
+    observe();
+    expect(recoveryViews).toHaveLength(400);
+    expect(recoveryViews[0]!.recovery).toContainEqual(expect.objectContaining({ shipId: 'a-viper-1', state: 'repairing' }));
+    expect(raidA.recoveryEvents).toContainEqual(expect.objectContaining({ kind: 'redeployed', detail: 'a-viper-1' }));
+    expect(raidB.recoveryEvents.every(e => !e.detail.includes('a-viper-1'))).toBe(true);
+    expect(raidB.recovery.every(job => job.shipId !== 'a-viper-1')).toBe(true);
     expect(raidA).toEqual(local.getProjection('a'));
     expect(raidB).toEqual(local.getProjection('b'));
     expect(raidA.ships.some(ship => ship.owner === 'a' && ship.activity === 'blockaded')).toBe(true);
@@ -253,6 +263,118 @@ it('runs the same movement and economy over Colyseus while isolating each player
     await expect(new Client(url).joinById(joinedB.roomId)).rejects.toThrow();
   } finally {
     await Promise.all(connections.map(room => room.leave()));
+    await server.gracefullyShutdown(false);
+  }
+}, 15_000);
+
+it('continues on both clients when the last Vipers disable one another simultaneously', async () => {
+  const duel = (matchId: string) => new Match({
+    matchId, seed: 42, catalog: foundationCatalog(), sandbox: { ships: [
+      { owner: 'a', unitId: 'viper', x: 2200, y: 2000, hull: 0.1 },
+      { owner: 'b', unitId: 'viper', x: 2300, y: 2000, hull: 0.1 },
+    ] },
+  });
+  // Only the test server chooses the starting fleet. Join messages cannot set it.
+  class DuelRoom extends ManualFoundationRoom {
+    protected override createMatch() { return duel(this.roomId); }
+  }
+  const server = createFoundationServer(DuelRoom);
+  const clients: Room[] = [];
+  try {
+    await server.listen(0, '127.0.0.1');
+    const address = server.transport.server?.address();
+    if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+    const url = 'http://127.0.0.1:' + address.port;
+    const a = await new Client(url).joinOrCreate(FOUNDATION_ROOM);
+    clients.push(a);
+    await nextMessage(a, PROJECTION_MESSAGE);
+    const b = await new Client(url).joinById(a.roomId);
+    clients.push(b);
+    await nextMessage(b, PROJECTION_MESSAGE);
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    if (!(room instanceof DuelRoom)) throw new Error('Expected duel room');
+    const local = new LocalMatchAdapter(duel(a.roomId));
+    for (let tick = 1; tick <= 401; tick++) {
+      const snapshots = clients.map(client => nextMessage<PlayerProjection>(client, PROJECTION_MESSAGE));
+      room.step();
+      local.step();
+      for (const state of await Promise.all(snapshots)) {
+        expect(state).toEqual(local.getProjection(state.playerId));
+        expect(state.tick).toBe(tick);
+        expect(state.outcome).toBe('playing');
+        expect(state.own.authority).toBe(50);
+        expect(state.activeCapacity).toBe(tick === 401 ? 1 : 0);
+        expect(state.contractedCapacity).toBe(1);
+        expect(state.recovery).toHaveLength(tick === 401 ? 0 : 1);
+      }
+    }
+  } finally {
+    await Promise.all(clients.map(client => client.leave()));
+    await server.gracefullyShutdown(false);
+  }
+}, 15_000);
+
+it('keeps fleet instructions, rally flags and return paths private over two live connections', async () => {
+  const trial = (matchId: string) => new Match({
+    matchId, seed: 42, catalog: foundationCatalog(), sandbox: { recovery: { wing: 2, disabled: 1 }, ships: [
+      { owner: 'a', unitId: 'viper', x: 2100, y: 2000 },
+      { owner: 'a', unitId: 'viper', x: 2140, y: 2000 },
+      { owner: 'b', unitId: 'scout', x: 1100, y: 2050 },
+    ] },
+  });
+  class TrialRoom extends ManualFoundationRoom {
+    protected override createMatch() { return trial(this.roomId); }
+  }
+  const server = createFoundationServer(TrialRoom);
+  const clients: Room[] = [];
+  try {
+    await server.listen(0, '127.0.0.1');
+    const address = server.transport.server?.address();
+    if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+    const url = 'http://127.0.0.1:' + address.port;
+    const a = await new Client(url).joinOrCreate(FOUNDATION_ROOM);
+    clients.push(a);
+    await nextMessage(a, PROJECTION_MESSAGE);
+    const b = await new Client(url).joinById(a.roomId);
+    clients.push(b);
+    await nextMessage(b, PROJECTION_MESSAGE);
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    if (!(room instanceof TrialRoom)) throw new Error('Expected trial room');
+    const local = new LocalMatchAdapter(trial(a.roomId));
+    const submit = async (playerId: 'a' | 'b', payload: Command['payload'], accepted: boolean) => {
+      const v = local.getProjection(playerId);
+      const cmd = { matchId: a.roomId, playerId, sequence: v.own.nextSequence, tick: v.tick, payload };
+      const client = playerId === 'a' ? a : b;
+      const ack = nextMessage<CommandResult>(client, COMMAND_RESULT_MESSAGE);
+      client.send(COMMAND_MESSAGE, cmd);
+      const result = local.submit(playerId, cmd);
+      expect(result.accepted).toBe(accepted);
+      expect(await ack).toEqual(result);
+    };
+    const fleetId = 'a-fleet-1';
+    const target = { x: 1265, y: 1630 };
+    await submit('b', { type: 'fleet-rally', fleetId, target }, false);
+    await submit('a', { type: 'home-rally', target: { x: 600, y: 2000 } }, false);
+    for (let tick = 1; tick <= 405; tick++) {
+      if (tick === 1) await submit('a', { type: 'fleet-rally', fleetId, target }, true);
+      if (tick === 2) await submit('a', { type: 'home-rally', target }, true);
+      if (tick === 3) await submit('a', { type: 'reinforcement', fleetId, mode: 'home' }, true);
+      if (tick === 402) await submit('a', { type: 'reinforcement', fleetId, mode: 'rejoin' }, true);
+      const snapshots = clients.map(client => nextMessage<PlayerProjection>(client, PROJECTION_MESSAGE));
+      room.step();
+      local.step();
+      for (const state of await Promise.all(snapshots)) {
+        expect(state).toEqual(local.getProjection(state.playerId));
+        if (state.playerId === 'b') {
+          expect(state.fleets).toEqual([]);
+          expect(state.homeRally).not.toEqual(target);
+          expect(state.reinforcements).toEqual([]);
+          expect(state.recovery).toEqual([]);
+        } else if (tick >= 400) expect(state.reinforcements[0]?.state).toBe(tick < 402 ? 'Home rally' : 'Joining');
+      }
+    }
+  } finally {
+    await Promise.all(clients.map(client => client.leave()));
     await server.gracefullyShutdown(false);
   }
 }, 15_000);

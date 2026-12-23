@@ -12,3 +12,13 @@ Use separate physical sizes and combat roles, soft spacing, preferred engagement
 ### Future wreckage
 
 A disabled ship will leave a damaged hull, debris and effects at its disablement site. Wreckage persists through repair and any wait for fleet capacity until the ship redeploys from its owner's homeworld. It respects sensor visibility, cannot be targeted and never blocks movement. Friendly wreckage should support inspection of recovery progress. Recovery, wreckage, and destruction animation remain deferred.
+
+## M04.0 recovery
+
+Adopt the compressed physical-size capacity scale and standard-cost repair times in [Milestone 04](MILESTONE_04.md). Pending and recovering contracts share a completion-ordered launch gate with stable ID ties. Skip ships too large for current headroom. Active overages survive source loss. Recurring instant repair retains one charge per eligible source. One-shot effects with no target expire. Retained charges provisionally expire if the source becomes inactive. Reinforcement orders and wreckage remain planned.
+
+## M04.1 · Fleet returns
+
+Keep the named roster as the sole membership source. Only established active ships contribute to the return destination. Do not steer the rest of the fleet to accommodate arrivals. Fleet reinforcement settings apply to future launches and ongoing automatic journeys. A direct order takes over immediately. Preserve the independent home flag for new unassigned combat contracts. Keep loss coordinates private to support camera focus. Defer wreckage, audio, construction and salvage.
+
+Provisional choices include a one-second review, a 22-unit arrival radius, 36-unit retarget threshold, a two-sided detour and a maximum travel distance of 1.6 times the direct distance plus 100. Treat a point-defense assignment as home defense on recovery while the homeworld is the only persistent friendly structure. A future base system must resolve a stable friendly structure ID and check its eligibility before resuming defense.

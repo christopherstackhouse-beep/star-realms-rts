@@ -1,3 +1,4 @@
+import { RecoveryPanel } from './recovery-panel';
 import { useState } from 'react';
 import { combatScenarios, sensorRange, weaponPeriod, weaponRange } from '@star-realms/simulation';
 import type { Catalog, CombatAsset, CombatLogEntry, CombatScenarioId } from '@star-realms/simulation';
@@ -38,7 +39,8 @@ function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: Comba
     <div>{name(entry.source)} → {name(entry.target)}</div></>;
 }
 
-export function SandboxPanel({ scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+export function SandboxPanel({ selection, scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+  selection: readonly string[];
   scenario: CombatScenarioId;
   onScenario(value: CombatScenarioId): void;
   restart(): void;
@@ -54,6 +56,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
   const clock = session.sandboxClock!;
   const [paused, setPaused] = useState(clock.paused);
   const [speed, setSpeed] = useState(clock.speed);
+  const [blocked, setBlocked] = useState(false);
   const [raidActive, setRaidActive] = useState(false);
   const [diagnostics, setDiagnostics] = useState(false);
   const [showLog, setShowLog] = useState(false);
@@ -62,10 +65,22 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
   const name = (asset: CombatAsset) => asset.unitId
     ? `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} ${units.get(asset.unitId)?.name ?? asset.unitId} (${asset.id.split('-').at(-1)})`
     : `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} homeworld`;
+  const trial = 'recovery' in combatScenarios[scenario].setup;
   const finished = session.current.outcome !== 'playing';
   const entries = showLog ? session.getSandboxLog() : [];
 
-  return <div className="sandbox-overlays">
+  const toggle = <button disabled={finished} onClick={() => {
+    session.setSandboxPaused(!paused);
+    setPaused(!paused);
+  }}>{paused ? 'Resume' : 'Pause'}</button>;
+
+  return <div className={trial ? 'sandbox-overlays recovery-trial' : 'sandbox-overlays'}>
+    {trial && <div className="recovery-playback" data-paused={paused && !finished}>
+      <div><strong>{finished ? 'Match ended' : paused ? 'Paused' : 'Running'}</strong> · {speed}×
+        <div>{(tick / rate).toFixed(2)} s</div>
+      </div>
+      {!finished && toggle}
+    </div>}
     <section className="sandbox-controls" aria-label="Local combat sandbox">
       <label htmlFor="scenario">Local combat sandbox</label>
       <select id="scenario" value={scenario} onChange={event => onScenario(event.target.value as CombatScenarioId)}>
@@ -74,10 +89,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
       </select>
       <p className="muted">{combatScenarios[scenario].description}</p>
       <div className="sandbox-playback" aria-label="Simulation controls">
-        <button disabled={finished} onClick={() => {
-          session.setSandboxPaused(!paused);
-          setPaused(!paused);
-        }}>{paused ? 'Resume' : 'Pause'}</button>
+        {!trial && toggle}
         <label className="sandbox-speed">Speed
           <select value={speed} onChange={event => {
             const next = Number(event.target.value) as SandboxSpeed;
@@ -88,7 +100,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
           </select>
         </label>
         <button disabled={!paused || finished} onClick={() => session.advanceSecond()}>Advance 1 second</button>
-        <span role="timer" aria-label="Simulation time">{(tick / rate).toFixed(2)} s</span>
+        {!trial && <span role="timer" aria-label="Simulation time">{(tick / rate).toFixed(2)} s</span>}
       </div>
       <label className="sandbox-reveal"><input type="checkbox" checked={reveal}
         onChange={event => setReveal(event.target.checked)} /> Reveal Battlefield</label>
@@ -100,12 +112,23 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
         <button onClick={restart}>Reset scenario</button>
         <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>
       </div>
+      {scenario === 'reinforcementRoute' && <button disabled={raidActive} onClick={() => {
+        session.recoveryAction({ kind: 'blockade', enabled: !blocked });
+        setBlocked(!blocked);
+      }}>{blocked ? 'Open corridor' : 'Close corridor'}</button>}
+      {scenario === 'reinforcementRoute' && <button disabled={blocked} onClick={() => {
+        if (session.setSandboxRaid(!raidActive)) {
+          setRaidActive(!raidActive);
+          if (paused) session.advanceSecond();
+        }
+      }}>{raidActive ? 'Withdraw threats' : 'Deploy threats'}</button>}
       {(scenario === 'tradeRaid' || scenario === 'tradeBlockade') && <button disabled={finished || session.current.deposits.length === 0}
         onClick={() => { if (session.setSandboxRaid(!raidActive)) setRaidActive(!raidActive); }}>
         {raidActive ? 'Withdraw raiders' : 'Deploy raiders'}
       </button>}
       <a href="?">Leave sandbox</a>
     </section>
+    {trial && <RecoveryPanel session={session} selection={selection} units={units} />}
     {inspected && unit && (
       <section className="sandbox-controls" aria-label="Enemy ship inspection">
         <div className="sandbox-heading"><h3>{unit.name}</h3><button onClick={closeInspection} aria-label="Close enemy inspection">×</button></div>

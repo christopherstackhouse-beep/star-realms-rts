@@ -57,6 +57,9 @@ export interface Ship {
   speed: number;
   route: Point[];
   formationHeading: number | null;
+  wasTrading?: boolean;
+  escortTarget?: string;
+  assignment?: 'hold' | 'trade' | 'defend' | 'escort' | 'manual';
   tradeRun: TradeRun | null;
   readonly tradeSafety: TradeSafety;
   readonly combat: ShipCombat;
@@ -121,7 +124,7 @@ function spawnPosition(desired: Point, field: Battlefield, radius: number, occup
         y: desired.y + Math.sin(angle) * ring * 48,
       }, field, radius);
       if (clearSegment(candidate, candidate, field.obstacles, radius) &&
-          occupied.every(ship => distance(ship.position, candidate) >= ship.radius + radius + 6)) {
+          occupied.every(ship => ship.combat.disabledAt !== null || distance(ship.position, candidate) >= ship.radius + radius + 6)) {
         return candidate;
       }
     }

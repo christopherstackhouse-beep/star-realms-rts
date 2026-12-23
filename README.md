@@ -1,7 +1,7 @@
-# Star Realms RTS | Milestone 03
-Private fan prototype. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
+# Star Realms RTS | Milestone 04.1
+Private fan prototype. Ships now recover automatically at home and share a capacity gate with new deployments. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
 
-Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_03.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
+Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_04.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
 
 The standalone balance JSON is canonical for runtime configuration; the embedded copy in the legacy unit database is archival and must not be loaded independently. The map JSON is an initial test layout, not a finalized art asset.
 
@@ -39,7 +39,17 @@ See [Milestone 02 economy rules](docs/MILESTONE_02.md) for the prototype deck, t
 
 ## Combat playtest
 
-Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers twelve repeatable engagements, including four [M03.4 combat trials](docs/MILESTONE_03_4.md). Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
+Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers eleven recovery trials and twelve repeatable combat engagements, including four [M03.4 combat trials](docs/MILESTONE_03_4.md). Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
+
+## Recovery playtest
+
+Open `?sandbox=recovery`, `?sandbox=massRecovery`, `?sandbox=instantRepair`, `?sandbox=capacityCrisis` or `?sandbox=readyReserve`. See [Milestone 04](docs/MILESTONE_04.md) for the repair and capacity table, scenario walkthrough and configuration. Run `npx tsx tests/combat-benchmark.ts` and `npx tsx tests/recovery-benchmark.ts` for headless timings including both projections.
+
+### Fleet reintegration
+
+Open **Recovery** on the left toolbar or tap the active capacity number. Select a repair to revisit its loss location. In **Fleet commands**, select a named fleet to set its reinforcement mode and rally flag. Select the homeworld to set a separate home flag. Escape cancels placement.
+
+Try [Fleet Reintegration](?sandbox=fleetReintegration), [Reinforcement Orders](?sandbox=reinforcementOrders), [Complete Fleet Loss](?sandbox=fleetLoss), [Blocked Reinforcement Route](?sandbox=reinforcementRoute), [Rally Point Management](?sandbox=rallyPoints) and [Recovery Interface](?sandbox=recoveryUI) on the running client. Each opens paused. Choose **Resume** to run the clock. See [M04.1 playtesting](docs/MILESTONE_04.md#fleet-playtesting) for steps and screenshots. Run `npx tsx tests/reinforcement-benchmark.ts` to measure ten fleets and 100 simultaneous returns.
 
 ## Checks
 

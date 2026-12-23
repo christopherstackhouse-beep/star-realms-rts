@@ -132,6 +132,24 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
           session.current.combatEffects, tickRate, universeTick / tickRate +
           (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000));
+        const flag = currentActions.current.marker;
+        if (flag) {
+          const p = camera.screen(flag, width, height);
+          if (p.visible) {
+            effectsContext.save();
+            effectsContext.translate(p.x, p.y);
+            effectsContext.strokeStyle = '#70ffe1';
+            effectsContext.fillStyle = '#70ffe1';
+            effectsContext.lineWidth = 2;
+            effectsContext.beginPath();
+            effectsContext.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2);
+            effectsContext.moveTo(0, 0);
+            effectsContext.lineTo(0, -31);
+            effectsContext.stroke();
+            effectsContext.fill(new Path2D('M0 -31 L20 -25 L0 -19Z'));
+            effectsContext.restore();
+          }
+        }
         if (session.diagnostics) {
           const selected = currentActions.current.selected;
           const ship = rendered.find(item => selected.has(item.id)) ?? rendered.find(item => item.owner === 'a');
