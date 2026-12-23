@@ -56,6 +56,7 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
   const clock = session.sandboxClock!;
   const [paused, setPaused] = useState(clock.paused);
   const [speed, setSpeed] = useState(clock.speed);
+  const [blocked, setBlocked] = useState(false);
   const [raidActive, setRaidActive] = useState(false);
   const [diagnostics, setDiagnostics] = useState(false);
   const [showLog, setShowLog] = useState(false);
@@ -111,6 +112,16 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
         <button onClick={restart}>Reset scenario</button>
         <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>
       </div>
+      {scenario === 'reinforcementRoute' && <button disabled={raidActive} onClick={() => {
+        session.recoveryAction({ kind: 'blockade', enabled: !blocked });
+        setBlocked(!blocked);
+      }}>{blocked ? 'Open corridor' : 'Close corridor'}</button>}
+      {scenario === 'reinforcementRoute' && <button disabled={blocked} onClick={() => {
+        if (session.setSandboxRaid(!raidActive)) {
+          setRaidActive(!raidActive);
+          if (paused) session.advanceSecond();
+        }
+      }}>{raidActive ? 'Withdraw threats' : 'Deploy threats'}</button>}
       {(scenario === 'tradeRaid' || scenario === 'tradeBlockade') && <button disabled={finished || session.current.deposits.length === 0}
         onClick={() => { if (session.setSandboxRaid(!raidActive)) setRaidActive(!raidActive); }}>
         {raidActive ? 'Withdraw raiders' : 'Deploy raiders'}

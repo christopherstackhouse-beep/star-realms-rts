@@ -2,11 +2,13 @@ import type { PlayerId, Point, ShipProjection } from '@star-realms/protocol';
 import type { BattlefieldCamera } from './camera';
 import type { BattlefieldSession } from './session';
 
-export type TouchMode = 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
+export type TouchMode = 'rally' | 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
 
 export interface FieldActions {
   selected: ReadonlySet<string>;
   touchMode: TouchMode;
+  home(): void;
+  marker: Point | null;
   inspect(shipId: string): void;
   canInspectEnemy: boolean;
   select(ids: readonly string[], additive: boolean): void;
@@ -60,7 +62,10 @@ export function bindFieldControls(
     const closest = screenShips(actions.canInspectEnemy && !additive ? null : true).map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
       .sort((a, b) => a.distance - b.distance)[0];
     const picked = closest && closest.distance <= 20 ? closest : undefined;
-    if (picked && picked.owner !== session.current.playerId) actions.inspect(picked.id);
+    const ground = rig.ground(point, size().w, size().h);
+    if (!picked && !additive && ground && homeworlds.some(h => h.id === session.current.playerId &&
+        Math.hypot(ground.x-h.x, ground.y-h.y) < 165)) actions.home();
+    else if (picked && picked.owner !== session.current.playerId) actions.inspect(picked.id);
     else actions.select(picked ? [picked.id] : [], additive);
   };
   function panDelta(dx: number, dy: number) {

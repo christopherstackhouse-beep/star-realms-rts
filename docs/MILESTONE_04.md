@@ -2,8 +2,8 @@
 
 ## Increments
 
-- **04.0 (current)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
-- **04.1 (planned)** will add persistent fleet reintegration and the permanent interface. Rejoin Fleet will be the default, following reasonably safe routes. Rally at Homeworld will keep membership while assembling at the rally point. No individual repair orders.
+- **04.0 (accepted)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
+- **04.1 (current)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
 - **04.2 (planned)** will add disablement visuals, audio and final acceptance. A damaged hull and debris drift briefly and decelerate, then persist through repair and reserve until launch. Wreckage cannot block movement or take damage. Friends can inspect recovery. Enemies within sensor range can identify the wreck but cannot see timers. No salvage.
 
 Relay construction and other infrastructure gameplay remain outside this increment.
@@ -21,7 +21,7 @@ A successful purchase commits Trade, the offer and a single contract ID together
 
 Only active ships move, provide sensors, trade or fight. A disabled record retains owner, design, location, disablement tick and assignments. Fleet and group membership use stable IDs. Legacy disabledShips lists disabled contracts even in reserve. The recovery entry is authoritative for waiting state. Initial deployments in reserve leave the pending timer display.
 
-Repairs are automatic, free and concurrent. There are no slots, acceleration purchases, cancellation, manual priority controls, or escalating costs. A deadline is the disablement tick plus the configured duration times 20. A fresh deployment at home restores full hull, no cargo, no stale commands or target locks and no second purchase delay. Combat ships defend the launch point. Trade ships in automatic play or previously on a trade run restart with normal route safety checks. Acquisition effects never run again. The old next-shot deadline survives instant return. No production ability cooldown system is introduced. Future persistent cooldowns should be keyed by contract and ability, using absolute deadlines.
+Repairs are automatic, free and concurrent. There are no slots, acceleration purchases, cancellation, manual priority controls, or escalating costs. A deadline is the disablement tick plus the configured duration times 20. A fresh deployment at home restores full hull, no cargo, no stale commands or target locks and no second purchase delay. By default combat ships defend the launch point. Trade ships in automatic play or previously on a trade run restart with normal route safety checks. Acquisition effects never run again. The old next-shot deadline survives instant return. No production ability cooldown system is introduced. Future persistent cooldowns should be keyed by contract and ability, using absolute deadlines.
 
 Homeworld capacity starts at 30. Eight Scouts and two Vipers consume 10. The source ledger can add or remove independent bonuses by ID. The simulated relay supplies the configured +10 and cannot stack with itself. The real offer remains disabled at 8 Trade. Loss never removes ships or contracts. Purchases require room under the contracted limit at validation and execution. Launches use only active headroom, even if total contracts exceed the new maximum. Available headroom displays zero during a deficit.
 
@@ -115,3 +115,48 @@ In the original interface, scrolling through 25 repairs could hide both Resume a
 | 75 s | 1501 | 5 Battle Blobs | 25 | 30 / 30 |
 
 Authority stays at 50. Zero active ships alone never ends a match. At 30 contracted capacity in this scenario, you can still inspect the market but need additional capacity before buying another ship.
+
+## Fleet playtesting
+
+Each trial starts paused. Use **Resume** or **Advance 1 second**. For a quick isolated return, disable the lead Viper and use **Instant once**. Expand **Reinforcement diagnostics** in the lab to see the roster, mode, flags, destination and waiting reason. The permanent panel remains available separately.
+
+| Query | Manual check |
+| --- | --- |
+| `?sandbox=fleetReintegration` | Disable the lead ship. Select Kestrel and move it during repair. Resume at 5×. Watch the Viper launch at home, travel and join the moving formation. |
+| `?sandbox=reinforcementOrders` | Switch from Rejoin Fleet to Rally at Homeworld during repair. Switch back after launch, then change again during flight. Check established ships stay in place. Issue a direct order to the Viper. |
+| `?sandbox=fleetLoss` | Disable all. Check the fleet still exists and assembles at its flag. Clear it and check the home fallback. Reset, wipe the fleet and issue Tap move before the first recovery. |
+| `?sandbox=reinforcementRoute` | Deploy threats before disabling the lead ship for a detour. Withdraw threats. Reset and close the corridor instead. Watch the fallback and open the corridor to allow retry. Keep friendly pickets active. |
+| `?sandbox=rallyPoints` | Set both flags. Cancel and reset. Try a homeworld center to check rejection. Buy a fighter and an Explorer, resume and check rally versus trading. |
+| `?sandbox=recoveryUI` | Open Recovery and advance six seconds. Check five repairs, two capacity waits and a badge of seven. Select the capital and the new purchase. Restore the relay. Repeat in touch landscape and cinematic mode. |
+
+### Local production screenshots
+
+[Repair roster](playtest/recoveryRoster.jpg) · [Ready reserve](playtest/recoveryReserve.jpg) · [Placement](playtest/placingRally.jpg) · [Home flag](playtest/homeFlag.jpg) · [Fleet flag](playtest/fleetFlag.jpg) · [Return in progress](playtest/kestrelTravel.jpg) · [Rejoined](playtest/kestrelJoined.jpg)
+
+### Provisional navigation rules
+
+The home flag defaults to 355 units inward from home. Placement requires 30 units of boundary and obstacle clearance. Home assembly samples up to 256 spiral offsets, aiming for more than 48 units of separation. Fleet slots use roster order, formation and established heading. The established center excludes all automatic returns, including arrivals waiting at flags. Joining does not reform or slow other ships.
+
+Review at most every 20 ticks during flight, or on route completion and setting changes. Keep a clear approach for destination shifts under 36 units. Integrate within 22 units. Use normal obstacle routing, then two deterministic bypasses around the first known obstruction. Reject detours longer than 1.6 times direct distance plus 100. Contact danger uses trade sensor memory and weapon buffers. Contacts within their danger radius plus 65 units of an established fleet count as its engagement. A ship already within a danger zone can leave on an outward leg. Try the fleet flag and then the home flag. If neither is safe, wait and retry. A bounded search can miss a feasible longer path. Sensor gaps and enemy movement can still lead to combat.
+
+A fleet-wide move addresses all active members, including automatic returns. Issue it during repair to test tracking a moving fleet. The pending destination is cleared when the established fleet is lost. A new destination issued after a wipe remains eligible under Rejoin Fleet. See [assignment precedence](GAME_DESIGN.md#returning-ships). Construction, wreckage, salvage and audio remain deferred.
+
+### M04.1 performance
+
+Node 24.22.3, both projections, 20 Hz. Run `npx tsx tests/combat-benchmark.ts`, `npx tsx tests/recovery-benchmark.ts` and `npx tsx tests/reinforcement-benchmark.ts`. Combat and flight use the median of three per-run median and P95 results and the maximum sampled wall time across those runs. Recovery uses the same fixtures and sample counts as M04.0 above. Flight measures 400 ticks starting on the 100-ship launch tick with 10 moving fleets of 20 and independent flags. Threat cases add a friendly picket and an enemy Viper. The third case switches each fleet every 40 ticks. Searches count candidate destination plans including retries, across all ships. Each plan may examine two bypasses.
+
+| Workload | Median ms | P95 ms | Worst ms | Searches per tick |
+| --- | ---: | ---: | ---: | ---: |
+| 100 vs 100 | 0.956 | 3.414 | 14.522 | — |
+| 200 active | 0.186 | 0.956 | 5.815 | — |
+| 200 repairs | 0.085 | 0.673 | 1.768 | — |
+| 200 simultaneous launches | 1.738 | 3.500 | 6.820 | — |
+| 170 in reserve | 0.100 | 0.312 | 1.039 | — |
+| Relay cycling | 0.072 | 0.172 | 0.575 | — |
+| 100 returning | 0.721 | 2.185 | 17.281 | 2.108 |
+| Returns with contact | 0.948 | 2.560 | 25.357 | 2.093 |
+| Contact and mode cycling | 1.020 | 2.768 | 21.602 | 4.060 |
+
+The 200-launch median changed from 1.721 to 1.738 ms. Combat P95 changed from 3.019 to 3.414 ms. The three final isolated flight runs met 50 ms. Earlier trials had two wall-time outliers near 77.32 ms, one in mode cycling during browser testing and one in the threat workload after the suite ended. A CPU profile showed movement, targeting and visibility as the largest sampled functions. The precise spike cause remains unresolved. These short samples cannot guarantee a hard deadline.
+
+In local production Chromium WebGL at 1280 × 720, disable all 25 Mass Casualty ships, resume at 1× and sample requestAnimationFrame for five seconds after 700 ms warmup. The final closed and open samples averaged 58.6 and 54.8 frames/s respectively, with P95 frame intervals of 16.7 and 33.3 ms. An earlier open sample under concurrent load averaged 42.3 frames/s. These are browser frame opportunities on the cloud host, not a measurement of device GPU throughput.

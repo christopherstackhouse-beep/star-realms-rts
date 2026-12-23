@@ -31,6 +31,14 @@ export function RecoveryPanel({ session, selection, units }: {
       <button onClick={() => session.recoveryAction({ kind: 'relay', enabled: true })}>Add relay</button>
       <button onClick={() => session.recoveryAction({ kind: 'relay', enabled: false })}>Lose relay</button>
     </fieldset>
+    {view.fleets.length > 0 && <>
+      <button disabled={!active.length} onClick={() => trial([active[0]!.id])}>Disable lead ship</button>
+      <details><summary>Reinforcement diagnostics</summary>
+        <p>Homeworld flag · {Math.round(view.homeRally.x)}, {Math.round(view.homeRally.y)}</p>
+        {view.fleets.map(f => <p key={f.id}>{f.name} · {f.mode} · {f.shipIds.join(', ')} · Rally {f.rally ? Math.round(f.rally.x) + ', ' + Math.round(f.rally.y) : 'home'}</p>)}
+        {view.reinforcements.map(j => <p key={j.shipId}>{j.shipId} · {j.state} {j.destination && Math.round(j.destination.x) + ', ' + Math.round(j.destination.y)} · {j.reason}</p>)}
+      </details>
+    </>}
     <small>Stored charges {view.storedRepairs.length} · Paused actions step one tick</small>
     <details>
       <summary>Recovery events ({view.recoveryEvents.length})</summary>

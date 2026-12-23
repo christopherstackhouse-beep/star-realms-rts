@@ -53,6 +53,12 @@ export const commandSchema = z.strictObject({
     z.strictObject({ type: z.literal('purchase'), offerId: entityId }),
     z.strictObject({ type: z.literal('trade'), shipIds, enabled: z.boolean() }),
     z.strictObject({ type: z.literal('move'), target: point, shipIds, formation }),
+    z.strictObject({ type: z.literal('reinforcement'), fleetId, mode: z.enum(['rejoin', 'home']) }),
+    z.strictObject({ type: z.literal('disband'), fleetId }),
+    z.strictObject({ type: z.literal('home-rally'), target: point }),
+    z.strictObject({ type: z.literal('reset-rally') }),
+    z.strictObject({ type: z.literal('fleet-rally'), fleetId, target: point }),
+    z.strictObject({ type: z.literal('clear-rally'), fleetId }),
     z.strictObject({ type: z.literal('move-fleet'), target: point, fleetId }),
     z.strictObject({ type: z.literal('create-fleet'), name: z.string().trim().min(1).max(32), shipIds, formation }),
     z.strictObject({ type: z.literal('fleet-members'), fleetId, action: z.enum(['add', 'remove']), shipIds }),
@@ -131,6 +137,8 @@ export interface CombatEffect {
 }
 
 export interface FleetProjection {
+  readonly mode: 'rejoin' | 'home';
+  readonly rally: Point | null;
   readonly id: string;
   readonly name: string;
   readonly formation: Formation;
@@ -153,6 +161,8 @@ export interface Deployment {
 }
 
 export interface RecoveryEntry extends Deployment {
+  readonly loss?: Point;
+  readonly role?: string;
   readonly origin: 'purchase' | 'repair';
   readonly capacity: number;
   readonly state: 'pending' | 'repairing' | 'reserve';
@@ -194,6 +204,11 @@ export interface PlayerProjection {
     readonly lastProbe: number | null;
   };
   readonly ships: readonly ShipProjection[];
+  readonly homeRally: Point;
+  readonly customRally: boolean;
+  readonly reinforcements: readonly {
+    shipId: string; state: string; destination: Point | null; reason: string;
+  }[];
   readonly fleets: readonly FleetProjection[];
   readonly controlGroups: Readonly<Partial<Record<number, readonly string[]>>>;
   readonly market: {

@@ -58,6 +58,8 @@ export interface Ship {
   route: Point[];
   formationHeading: number | null;
   wasTrading?: boolean;
+  escortTarget?: string;
+  assignment?: 'hold' | 'trade' | 'defend' | 'escort' | 'manual';
   tradeRun: TradeRun | null;
   readonly tradeSafety: TradeSafety;
   readonly combat: ShipCombat;

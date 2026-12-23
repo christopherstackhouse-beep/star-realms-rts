@@ -12,12 +12,15 @@ export interface Fleet {
   stance: Stance;
   priority: TargetPriority;
   readonly ships: Set<string>;
+  mode: 'rejoin' | 'home';
+  rally: Point | null;
   destination: Point | null;
 }
 
 export function projectFleet(fleet: Fleet): FleetProjection {
   return {
     id: fleet.id, name: fleet.name, formation: fleet.formation, stance: fleet.stance, priority: fleet.priority,
+    mode: fleet.mode, rally: fleet.rally && { ...fleet.rally },
     shipIds: [...fleet.ships],
     destination: fleet.destination && { ...fleet.destination },
   };
