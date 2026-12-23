@@ -332,3 +332,20 @@ kbd { color: var(--muted); margin-left: 4px; }
 @media (pointer: coarse) {
   .sandbox-controls button, .sandbox-controls select, .sandbox-reveal { min-height: 36px; }
 }
+
+.recovery-trial { width: min(308px, 43vw); }
+.recovery-panel { gap: 8px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.recovery-panel h3 { display: flex; justify-content: space-between; }
+.recovery-panel small, .recovery-panel b { color: var(--accent); }
+.recovery-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; padding: 0; margin: 0; border: 0; }
+.recovery-grid button { white-space: normal; min-height: 34px; padding: 4px; }
+.recovery-panel summary { cursor: pointer; padding: 5px 0; }
+.recovery-panel article { background: #091523; padding: 8px; border-left: 2px solid var(--accent); }
+.recovery-panel progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.recovery-panel [data-state="reserve"] { border-color: #ffc877; }
+.recovery-panel [data-state="reserve"] b { color: #ffc877; }
+@media (max-width: 580px) {
+  .recovery-trial { width: min(205px, 48vw); }
+  .recovery-grid { grid-template-columns: 1fr; }
+  .recovery-panel, .recovery-trial select { min-width: 0; max-width: 100%; }
+}

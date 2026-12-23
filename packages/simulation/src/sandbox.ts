@@ -12,7 +12,13 @@ export interface SandboxShip extends Point {
   readonly battery?: boolean;
   readonly raid?: boolean;
 }
+export type RecoveryAction =
+  | { kind: 'disable'; ids: readonly string[] }
+  | { kind: 'relay'; enabled: boolean }
+  | { kind: 'instant'; recurring: boolean; source?: string };
+
 export interface SandboxSetup {
+  readonly recovery?: { relay?: boolean; disabled?: number; reserveTrial?: boolean };
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
@@ -33,7 +39,26 @@ function capitalSetup(screen: boolean): SandboxSetup {
   ] };
 }
 
+function recoveryTrial(label: string, description: string, units: string[], recovery: SandboxSetup['recovery'] = {}) {
+  const ships: SandboxShip[] = units.map((unitId, i) => ({
+    owner: 'a', unitId, x: 840 + (i % 6) * 84, y: 1840 + Math.floor(i / 6) * 84,
+  }));
+  return { label, description, focus: { x: 1040, y: 2000 }, setup: { ships, recovery, autoTrade: true } };
+}
+
+const wing = ['scout', 'viper', 'explorer', 'corvette', 'battle_blob'];
+const guards = Array<string>(28).fill('viper');
+
 export const combatScenarios = {
+  recovery: recoveryTrial('Basic Recovery', 'Disable a ship, then step or resume to watch its return.', wing),
+  massRecovery: recoveryTrial('Mass Casualty', 'Disable all 25 ships. Compare five independent groups at 5×.',
+    Array<string>(5).fill('').flatMap(() => wing)),
+  instantRepair: recoveryTrial('Instant Repair', 'Try instant repairs. With no repairs left, store a recurring charge and disable a ship.',
+    wing, { disabled: 4 }),
+  capacityCrisis: recoveryTrial('Capacity Crisis', 'Lose the relay, disable one fighter and wait 20 seconds. Restore capacity to release it.',
+    [...guards, 'dreadnaught', 'battle_blob', 'viper'], { relay: true }),
+  readyReserve: recoveryTrial('Reserve Management', 'Relay lost. A capital finishes at 4s, a purchase at 6s and two fighters at 20s. Disable a guard to free a slot.',
+    ['dreadnaught', 'viper', 'viper', ...guards], { relay: true, disabled: 3, reserveTrial: true }),
   ranges: {
     label: 'Engagement Range Comparison',
     description: 'Viper, Corvette and Battle Blob approach stationary targets in separate lanes. Compare their firing distances.',

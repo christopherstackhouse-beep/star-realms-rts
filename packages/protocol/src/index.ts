@@ -152,6 +152,20 @@ export interface Deployment {
   readonly readyTick: number;
 }
 
+export interface RecoveryEntry extends Deployment {
+  readonly origin: 'purchase' | 'repair';
+  readonly capacity: number;
+  readonly state: 'pending' | 'repairing' | 'reserve';
+  readonly blocked?: 'capacity' | 'berth';
+}
+
+export interface RecoveryEvent {
+  readonly tick: number;
+  readonly kind: 'disabled' | 'repair started' | 'repair completed' | 'instant repair' | 'reserve entered'
+    | 'capacity changed' | 'redeployed' | 'deployed' | 'stored' | 'expired';
+  readonly detail: string;
+}
+
 export interface TradeDeposit {
   readonly tick: number;
   readonly shipId: string;
@@ -187,6 +201,9 @@ export interface PlayerProjection {
     readonly remaining: number;
   };
   readonly deployments: readonly Deployment[];
+  readonly recovery: readonly RecoveryEntry[];
+  readonly recoveryEvents: readonly RecoveryEvent[];
+  readonly storedRepairs: readonly string[];
   readonly deposits: readonly TradeDeposit[];
   readonly lastPurchase: PurchaseReceipt | null;
   readonly disabledShips: readonly DisabledShip[];

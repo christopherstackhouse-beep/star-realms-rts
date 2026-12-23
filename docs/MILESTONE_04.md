@@ -1,0 +1,101 @@
+# Milestone 04 · Ship recovery and fleet capacity
+
+## Increments
+
+- **04.0 (current)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
+- **04.1 (planned)** will add persistent fleet reintegration and the permanent interface. Rejoin Fleet will be the default, following reasonably safe routes. Rally at Homeworld will keep membership while assembling at the rally point. No individual repair orders.
+- **04.2 (planned)** will add disablement visuals, audio and final acceptance. A damaged hull and debris drift briefly and decelerate, then persist through repair and reserve until launch. Wreckage cannot block movement or take damage. Friends can inspect recovery. Enemies within sensor range can identify the wreck but cannot see timers. No salvage.
+
+Relay construction and other infrastructure gameplay remain outside this increment.
+
+## Contracts
+
+A successful purchase commits Trade, the offer and a single contract ID together. That same ID appears through every deployment and loss. Each contract occupies one state.
+
+| State | Contracted | Active | Exit |
+| --- | --- | --- | --- |
+| Pending deployment | Yes | No | Catalog deployment timer completes |
+| Active | Yes | Yes | Zero hull |
+| Repairing | Yes | No | Repair deadline or instant effect |
+| Ready reserve | Yes | No | Active capacity and safe berth available |
+
+Only active ships move, provide sensors, trade or fight. A disabled record retains owner, design, location, disablement tick and assignments. Fleet and group membership use stable IDs. Legacy disabledShips lists disabled contracts even in reserve. The recovery entry is authoritative for waiting state. Initial deployments in reserve leave the pending timer display.
+
+Repairs are automatic, free and concurrent. There are no slots, acceleration purchases, cancellation, manual priority controls, or escalating costs. A deadline is the disablement tick plus the configured duration times 20. A fresh deployment at home restores full hull, no cargo, no stale commands or target locks and no second purchase delay. Combat ships defend the launch point. Trade ships in automatic play or previously on a trade run restart with normal route safety checks. Acquisition effects never run again. The old next-shot deadline survives instant return. No production ability cooldown system is introduced. Future persistent cooldowns should be keyed by contract and ability, using absolute deadlines.
+
+Homeworld capacity starts at 30. Eight Scouts and two Vipers consume 10. The source ledger can add or remove independent bonuses by ID. The simulated relay supplies the configured +10 and cannot stack with itself. The real offer remains disabled at 8 Trade. Loss never removes ships or contracts. Purchases require room under the contracted limit at validation and execution. Launches use only active headroom, even if total contracts exceed the new maximum. Available headroom displays zero during a deficit.
+
+## Tick ordering and privacy
+
+1. Apply local fixture inputs for the next step. Apply source changes in input order. Execute validated purchases in stable player order A then B, rechecking the shared market and capacity.
+2. Move, advance the tick, resolve simultaneous weapon losses in stable ID order and resolve Last Stand waves. Start repairs for losses at that tick. Victory freezes further progression.
+3. Complete due timers. Process eligible effects in source ID order with stable input ties, one-shot before retained for a common source. A separate owner-seeded random stream uses rejection sampling to select uniformly among repairing ships without replacement. Empty one-shots expire. A recurring source can store one charge. Recheck eligibility on each tick before consuming it. The lab uses the homeworld as the enduring test source. A ship source must still be owned and operational. For now charges expire on source disablement. Future ability-specific conditions remain open.
+4. Merge newly completed jobs with reserve by completion tick and then lexicographic contract ID. Skip oversized jobs, update remaining capacity after every launch and retry blocked contracts next tick. A physically blocked berth also retries. Ships launch after combat, before trade review, and can first fire on the next tick.
+5. Refresh sensors after launches and evaluate trade. Owner projections include only that player's ledger, event history (last 200), effects held, fleets and capacity. Sandbox actions are local replay inputs and have no network command type.
+
+## Data migration
+
+[RECOVERY.json](../data/balance/RECOVERY.json) supplies validated seconds by standard catalog Trade cost, six capacity entries indexed by [physical size](../data/combat/PROTOTYPE_COMBAT.json), and optional per-ID seconds and capacity overrides. Standard cost is independent of future discounts. Scout and Viper use overrides. Structures consume zero. Catalog loading resolves the existing repair_seconds and capacity_used fields once, preserving the raw database as historical input. The table compares legacy and resolved values. Starting capacity, relay cost and bonus remain in BALANCE_CONFIG.json.
+
+| Ship | Cost | Size | Old seconds | Seconds | Ticks | Old capacity | Capacity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scout | 0 | 0 | 10 | 15 | 300 | 1 | 1 |
+| Viper | 0 | 1 | 10 | 20 | 400 | 1 | 1 |
+| Explorer | 2 | 0 | 15 | 30 | 600 | 1 | 1 |
+| Federation Shuttle | 1 | 0 | 15 | 25 | 500 | 1 | 1 |
+| Cutter | 2 | 0 | 20 | 30 | 600 | 1 | 1 |
+| Embassy Yacht | 3 | 0 | 15 | 40 | 800 | 1 | 1 |
+| Freighter | 4 | 0 | 15 | 50 | 1000 | 1 | 1 |
+| Trade Escort | 5 | 3 | 45 | 60 | 1200 | 3 | 2 |
+| Flagship | 6 | 4 | 60 | 75 | 1500 | 4 | 2 |
+| Command Ship | 8 | 5 | 90 | 105 | 2100 | 6 | 3 |
+| Blob Fighter | 1 | 1 | 20 | 25 | 500 | 1 | 1 |
+| Trade Pod | 2 | 0 | 15 | 30 | 600 | 1 | 1 |
+| Battle Pod | 2 | 1 | 20 | 30 | 600 | 1 | 1 |
+| Ram | 3 | 2 | 30 | 40 | 800 | 2 | 1 |
+| Blob Destroyer | 4 | 3 | 45 | 50 | 1000 | 3 | 2 |
+| Battle Blob | 6 | 4 | 60 | 75 | 1500 | 4 | 2 |
+| Blob Carrier | 6 | 4 | 60 | 75 | 1500 | 4 | 2 |
+| Mothership | 7 | 5 | 90 | 90 | 1800 | 6 | 3 |
+| Trade Bot | 1 | 0 | 15 | 25 | 500 | 1 | 1 |
+| Missile Bot | 2 | 1 | 20 | 30 | 600 | 1 | 1 |
+| Supply Bot | 3 | 0 | 15 | 40 | 800 | 1 | 1 |
+| Patrol Mech | 4 | 2 | 30 | 50 | 1000 | 2 | 1 |
+| Stealth Needle | 4 | 2 | 30 | 50 | 1000 | 2 | 1 |
+| Battle Mech | 5 | 3 | 45 | 60 | 1200 | 3 | 2 |
+| Missile Mech | 6 | 4 | 60 | 75 | 1500 | 4 | 2 |
+| Imperial Fighter | 1 | 1 | 20 | 25 | 500 | 1 | 1 |
+| Corvette | 2 | 2 | 30 | 30 | 600 | 2 | 1 |
+| Imperial Frigate | 3 | 2 | 30 | 40 | 800 | 2 | 1 |
+| Survey Ship | 3 | 0 | 15 | 40 | 800 | 1 | 1 |
+| Battlecruiser | 6 | 4 | 60 | 75 | 1500 | 4 | 2 |
+| Dreadnaught | 7 | 5 | 90 | 90 | 1800 | 6 | 3 |
+
+## Playtesting
+
+These five local trials start paused with 20 test Trade before any fixture purchase. Each lab action while paused advances exactly one tick. Use Resume, Pause, Advance 1 second, Reset scenario and the speed selector. Open Recovery events for the private history. All speeds step the same 20 Hz simulation.
+
+| Query and screenshot | Check |
+| --- | --- |
+| [Basic Recovery](playtest/recovery.jpg) `?sandbox=recovery` | Select and disable a Scout and Viper. Check the IDs, 15s and 20s deadlines, empty cargo, full hull and return near home. |
+| [Mass Casualty](playtest/massRecovery.jpg) `?sandbox=massRecovery` | Disable all 25. Run at 5× and inspect waves at 15, 20, 30 and 75 seconds. Explorer and Corvette finish together. |
+| [Instant Repair](playtest/instantRepair.jpg) `?sandbox=instantRepair` | Four ships start in repair. Use Instant once until empty, try it again, then press Recurring twice. Disable multiple ships. Only one stored activation should fire. Reset to reproduce selections. |
+| [Capacity Crisis](playtest/capacityCrisis.jpg) `?sandbox=capacityCrisis` | Lose the relay at 34/40. Check all ships stay, Explorer purchase is blocked, and one disabled fighter waits after 20s. Add the relay. |
+| [Reserve Management](playtest/readyReserve.jpg) `?sandbox=readyReserve` | A test purchase and relay loss are preloaded. A capital repair started before scenario time zero and has 4s left. At 28/30 it must wait. The Explorer launches at 6s. One of two Vipers launches at 20s. Disable an active guard to release the other. Restore the relay to launch the capital. |
+
+Also verify ordinary combat, repeated Last Stand, unchanged Trade income, fog and victory freeze. Evaluate whether the longest repair windows and capacity compression suit 15–25 minute matches.
+
+## Performance validation
+
+Run `npx tsx tests/combat-benchmark.ts` and `npx tsx tests/recovery-benchmark.ts` on Node 24.22.3. All times below include a simulation tick and both player projections. The combat row uses the median of three per-run medians and P95 values, and the worst individual sample. Recovery uses nearest-rank percentiles. Fixtures with 200 Vipers deliberately override the home limit or begin over capacity.
+
+| Workload | Samples | Median ms | P95 ms | Worst ms |
+| --- | ---: | ---: | ---: | ---: |
+| 100 vs 100 fighters | 3 × 380 | 0.860 | 3.019 | 13.632 |
+| 200 active friendly ships | 380 | 0.244 | 1.704 | 3.691 |
+| 200 concurrent repairs | 399 | 0.076 | 0.477 | 5.458 |
+| 170 waiting, 30 active | 380 | 0.062 | 0.195 | 1.040 |
+| 200 simultaneous completions and launches | 20 | 1.721 | 4.925 | 8.047 |
+| Alternating relay loss and restoration | 380 | 0.067 | 0.219 | 1.319 |
+
+The first all-friendly run peaked at 80.331 ms, above the 50 ms budget. The simulation now avoids empty opponent scans, excludes friendlies earlier in hostile spatial queries and skips acquisition without visible contacts. The final runs stayed below budget. The prior M03.4 combat report measured 1.033 / 3.941 / 25.711 ms. Timing is host-sensitive. The new benchmark excludes browser rendering, serialization, transport and long matches. Bursts use a small sample and launch berth searches still scale with nearby occupancy. Relay cycling deliberately preserves over-cap fleets after loss.

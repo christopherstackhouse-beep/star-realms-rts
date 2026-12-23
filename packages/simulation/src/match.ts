@@ -1,5 +1,5 @@
 import { commandSchema, PLAYER_IDS } from '@star-realms/protocol';
-import type { Command, CommandPayload, CommandResult, Deployment, MatchEndpoint, PlayerId, PlayerProjection, PurchaseReceipt, PurchaseRejection, TradeDeposit } from '@star-realms/protocol';
+import type { Command, CommandPayload, CommandResult, MatchEndpoint, PlayerId, PlayerProjection, PurchaseReceipt, PurchaseRejection, TradeDeposit } from '@star-realms/protocol';
 import type { Catalog } from './catalog';
 import { getBattlefield } from './battlefield';
 import type { Battlefield } from './battlefield';
@@ -10,13 +10,19 @@ import type { Ship } from './ships';
 import { Combat } from './combat';
 import { CombatJournal } from './combat-journal';
 import { spawnSandbox } from './sandbox';
-import type { SandboxSetup } from './sandbox';
+import { Recovery } from './recovery';
+import type { RepairEffect } from './recovery';
+import type { RecoveryAction, SandboxSetup } from './sandbox';
 import { weaponRange } from './combat-balance';
 import { Market } from './market';
 import { TradeRoutes } from './trade';
 import type { TradeEvent } from './trade';
 import { tradeAmount, tradeUnits } from './currency';
 import { createSeededRng } from './rng';
+
+function copyAction(action: RecoveryAction): RecoveryAction {
+  return action.kind === 'disable' ? { ...action, ids: [...action.ids] } : { ...action };
+}
 
 const FUTURE_TICK_LIMIT = 4;
 
@@ -45,7 +51,7 @@ interface RuntimePlayer {
   nextFleet: number;
   nextPurchase: number;
   trade: number;
-  readonly deployments: Deployment[];
+  readonly recovery: Recovery;
   readonly deposits: TradeDeposit[];
   lastPurchase: PurchaseReceipt | null;
 }
@@ -66,6 +72,8 @@ export class Match implements MatchEndpoint {
   private readonly combat: Combat;
   private readonly journal: CombatJournal | undefined;
   private raiders: Ship[] = [];
+  private readonly recoveryActions: RecoveryAction[] = [];
+  private readonly recoveryLog: { tick: number; action: RecoveryAction }[] = [];
   private pendingRaid: boolean | null = null;
   private readonly raidLog: { tick: number; active: boolean }[] = [];
 
@@ -84,13 +92,31 @@ export class Match implements MatchEndpoint {
       for (const ship of this.ships) if (ship.unit.default_role === 'Trade' && ship.unit.trade_value > 0) this.tradeRoutes.start(ship);
     }
     this.rng = createSeededRng(options.seed);
-    const makePlayer = (): RuntimePlayer => ({
+    const makePlayer = (salt: number): RuntimePlayer => ({
       sequence: 0, lastQueuedTick: -1, privateFixture: this.rng(), lastProbe: null,
       fleets: new Map(), groups: new Map(), nextFleet: 1,
       nextPurchase: 1, trade: tradeUnits(options.catalog.balance.starting_trade),
-      deployments: [], deposits: [], lastPurchase: null,
+      recovery: new Recovery(options.catalog.balance.starting_capacity, (options.seed ^ salt) >>> 0), deposits: [], lastPurchase: null,
     });
-    this.players = { a: makePlayer(), b: makePlayer() };
+    this.players = { a: makePlayer(0x472f53), b: makePlayer(0x34bb81) };
+    const trial = options.sandbox?.recovery;
+    if (trial) {
+      const player = this.players.a;
+      player.trade = tradeUnits(20);
+      if (trial.relay) player.recovery.setSource('relay', options.catalog.balance.command_relay_capacity, 0);
+      if (trial.reserveTrial) {
+        this.purchase('a', 0, 'explorer');
+        player.recovery.setSource('relay', 0, 0);
+      }
+      if (trial.disabled) {
+        const ids = this.ships.filter(ship => ship.owner === 'a').slice(0, trial.disabled).map(ship => ship.id);
+        for (const ship of this.combat.step(0, new Set(ids))) {
+          // The reserve fixture opens partway through an existing capital repair.
+          if (trial.reserveTrial && ship.id === ids[0]) ship.combat.disabledAt = (4 - ship.unit.repair_seconds) * this.tickRate;
+          this.players[ship.owner].recovery.disable(ship, this.tickRate);
+        }
+      }
+    }
   }
 
   private get autoTrade() {
@@ -125,9 +151,26 @@ export class Match implements MatchEndpoint {
     return { accepted: true };
   }
 
+  sandboxRecovery(action: RecoveryAction) {
+    if (!this.options.sandbox?.recovery || this.combat.finished) return false;
+    const copy = copyAction(action);
+    this.recoveryActions.push(copy);
+    this.recoveryLog.push({ tick: this.tick, action: copy });
+    return true;
+  }
+
   step(): void {
     if (this.combat.finished) return;
     if (this.pendingRaid !== null) this.applySandboxRaid(this.pendingRaid);
+    const forced = new Set<string>();
+    const effects: RepairEffect[] = [];
+    for (const action of this.recoveryActions.splice(0)) {
+      if (action.kind === 'relay') {
+        this.players.a.recovery.setSource('relay', action.enabled ? this.options.catalog.balance.command_relay_capacity : 0, this.tick + 1);
+      } else if (action.kind === 'disable') {
+        for (const id of action.ids) if (this.shipById.get(id)?.owner === 'a') forced.add(id);
+      } else effects.push({ source: action.source ?? 'home', recurring: action.recurring });
+    }
     const slot = this.pending.get(this.tick);
     if (slot) {
       for (const playerId of PLAYER_IDS) {
@@ -139,9 +182,10 @@ export class Match implements MatchEndpoint {
     }
     stepShips(this.ships, this.field, 1 / this.tickRate);
     this.tick += 1;
-    this.deployReadyShips();
-    this.combat.step(this.tick);
+    const losses = this.combat.step(this.tick, forced);
+    for (const ship of losses) this.players[ship.owner].recovery.disable(ship, this.tickRate);
     if (this.combat.finished) return;
+    this.deployReadyShips(effects);
     const threats = this.combat.tradeThreats();
     for (const ship of this.ships) {
       if (ship.combat.disabledAt !== null || !ship.tradeRun) continue;
@@ -156,7 +200,6 @@ export class Match implements MatchEndpoint {
 
   getProjection(playerId: PlayerId): PlayerProjection {
     const player = this.players[playerId];
-    const balance = this.options.catalog.balance;
     const fleet = this.ships.filter(ship => ship.owner === playerId);
     const active = fleet.filter(ship => ship.combat.disabledAt === null);
     const enemies = this.ships.filter(ship =>
@@ -179,16 +222,16 @@ export class Match implements MatchEndpoint {
       fleets: [...player.fleets.values()].map(projectFleet),
       controlGroups: Object.fromEntries([...player.groups].map(([group, ids]) => [group, [...ids]])),
       activeCapacity: capacityUsed,
-      contractedCapacity: fleet.reduce((total, ship) => total + ship.capacity, 0) + this.pendingCapacity(player),
+      contractedCapacity: fleet.reduce((total, ship) => total + ship.capacity, 0) + player.recovery.pendingCapacity,
       market: this.market.projection(),
-      deployments: player.deployments.map(deployment => ({ ...deployment })),
+      ...player.recovery.snapshot(),
       deposits: player.deposits.slice(-16).map(deposit => ({ ...deposit })),
       lastPurchase: player.lastPurchase && { ...player.lastPurchase },
       tickRate: this.tickRate,
       own: {
         authority: this.combat.authority(playerId),
         trade: tradeAmount(player.trade),
-        capacity: balance.starting_capacity,
+        capacity: player.recovery.maximum,
         nextSequence: player.sequence + 1,
         privateFixture: player.privateFixture,
         lastProbe: player.lastProbe,
@@ -225,6 +268,7 @@ export class Match implements MatchEndpoint {
       for (const ship of this.raiders) {
         this.ships.splice(this.ships.indexOf(ship), 1);
         this.shipById.delete(ship.id);
+        this.players[ship.owner].recovery.withdraw(ship.id);
       }
       this.raiders = [];
     }
@@ -368,18 +412,14 @@ export class Match implements MatchEndpoint {
     }
   }
 
-  private pendingCapacity(player: RuntimePlayer) {
-    return player.deployments.reduce((total, item) => total + this.market.units.get(item.unitId)!.capacity_used, 0);
-  }
-
   private purchaseRejection(playerId: PlayerId, offerId: string): PurchaseRejection | undefined {
     if (offerId === 'command_relay') return 'construction-unavailable';
     const unit = this.market.offeredUnit(offerId);
     if (!unit) return 'offer-unavailable';
     const player = this.players[playerId];
     if (player.trade < tradeUnits(unit.trade_cost)) return 'insufficient-trade';
-    const active = this.ships.reduce((total, ship) => total + (ship.owner === playerId ? ship.capacity : 0), 0);
-    if (active + this.pendingCapacity(player) + unit.capacity_used > this.options.catalog.balance.starting_capacity) {
+    const contracted = this.ships.reduce((total, ship) => total + (ship.owner === playerId ? ship.capacity : 0), 0);
+    if (contracted + player.recovery.pendingCapacity + unit.capacity_used > player.recovery.maximum) {
       return 'insufficient-capacity';
     }
   }
@@ -393,33 +433,46 @@ export class Match implements MatchEndpoint {
     const unit = this.market.offeredUnit(offerId)!;
     this.market.take(offerId);
     player.trade -= tradeUnits(unit.trade_cost);
-    player.deployments.push({
+    player.recovery.purchase({
       shipId: `${playerId}-purchase-${player.nextPurchase++}`,
       unitId: unit.id,
       orderedTick: this.tick,
       readyTick: this.tick + Math.ceil(unit.deploy_seconds * this.tickRate),
-    });
+    }, unit);
   }
 
-  private deployReadyShips() {
+  private deployReadyShips(effects: RepairEffect[]) {
+    let changed = false;
     for (const owner of PLAYER_IDS) {
-      const queue = this.players[owner].deployments;
-      if (!queue.length) continue;
-      const home = this.field.homeworlds.find(site => site.id === owner)!;
-      const direction = home.x < this.field.width / 2 ? 1 : -1;
-      const approach = { x: home.x + direction * 355, y: home.y };
-      for (let index = 0; index < queue.length;) {
-        const order = queue[index]!;
-        if (order.readyTick > this.tick) { index += 1; continue; }
-        const unit = this.market.units.get(order.unitId)!;
-        const ship = spawnShip(order.shipId, owner, unit, approach, this.field, this.ships);
-        if (!ship) { index += 1; continue; }
-        this.ships.push(ship);
-        this.shipById.set(ship.id, ship);
-        if (unit.default_role === 'Trade' && unit.trade_value > 0 && this.autoTrade) this.tradeRoutes.start(ship);
-        queue.splice(index, 1);
-      }
+      let berth = 0;
+      this.players[owner].recovery.resolve(this.tick, owner === 'a' ? effects : [], source => {
+        const ship = this.shipById.get(source);
+        return source === 'home' || (ship?.owner === owner && ship.combat.disabledAt === null);
+      }, () => this.ships.reduce((sum, ship) => sum +
+        (ship.owner === owner && ship.combat.disabledAt === null ? ship.capacity : 0), 0),
+      ({ shipId, unit, previous }) => {
+        const home = this.field.homeworlds.find(site => site.id === owner)!;
+        // Spread large simultaneous launches over concentric rings near home.
+        const angle = berth * 2.399963;
+        const radius = 355 + 24 * Math.sqrt(berth++);
+        const point = { x: home.x + (home.x < this.field.width / 2 ? 1 : -1) * radius * Math.cos(angle),
+          y: home.y + radius * Math.sin(angle) };
+        const ship = spawnShip(shipId, owner, unit, point, this.field, this.ships);
+        if (!ship) return false;
+        if (previous) {
+          this.ships[this.ships.indexOf(previous)] = ship;
+          this.combat.redeployed(shipId);
+          ship.combat.nextShot = previous.combat.nextShot;
+        } else this.ships.push(ship);
+        this.shipById.set(shipId, ship);
+        if (unit.trade_value > 0 && (previous?.wasTrading || (this.autoTrade && unit.default_role === 'Trade'))) {
+          this.tradeRoutes.start(ship);
+        }
+        changed = true;
+        return true;
+      });
     }
+    if (changed) this.combat.refresh();
   }
 
   getReplay() {
@@ -430,6 +483,7 @@ export class Match implements MatchEndpoint {
       stress: this.options.stress ?? false,
       autoTrade: this.autoTrade,
       sandbox: this.options.sandbox,
+      sandboxRecovery: this.recoveryLog.map(({ tick, action }) => ({ tick, action: copyAction(action) })),
       sandboxRaids: this.raidLog.map(event => ({ ...event })),
       marketUnitIds: this.options.marketUnitIds && [...this.options.marketUnitIds],
       commands: this.commandLog.map(({ acceptedAtTick, command }) => ({

@@ -146,7 +146,7 @@ describe('shared marketplace and deployment', () => {
     funded.step();
     const queued = funded.getProjection('a');
     expect(queued.own.trade).toBe(0.25);
-    expect(queued.contractedCapacity).toBe(14);
+    expect(queued.contractedCapacity).toBe(12);
     const deployment = queued.deployments[0]!;
     expect(deployment.readyTick - deployment.orderedTick).toBe(25 * queued.tickRate);
     stepTo(funded, deployment.readyTick);

@@ -3,7 +3,7 @@ import { chooseFoundationCommand } from '@star-realms/ai';
 import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
 import { combatScenarios } from '@star-realms/simulation';
-import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
+import type { Catalog, CombatScenarioId, RecoveryAction } from '@star-realms/simulation';
 
 import { SandboxClock } from './sandbox-clock';
 
@@ -67,6 +67,15 @@ export class BattlefieldSession {
     if (!this.sandboxClock) return;
     this.reveal = value;
     this.ships = this.previous = this.visibleShips();
+  }
+
+  recoveryAction(action: RecoveryAction) {
+    if (!this.sandboxClock || !this.adapter.sandboxRecovery(action)) return;
+    if (this.sandboxClock.paused) {
+      this.advance(performance.now());
+      this.previous = this.ships;
+      this.publish();
+    }
   }
 
   setSandboxRaid(active: boolean) {

@@ -37,7 +37,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const [camera] = useState(() => {
     const rig = new BattlefieldCamera(field.width, field.height, field.homeworlds.find(home => home.id === 'a')!);
     if (scenario) {
-      rig.setPreset(scenario === 'ranges' || scenario === 'harassment' ? 'command' : 'cinematic');
+      rig.setPreset(scenario === 'ranges' || scenario === 'harassment' || 'recovery' in combatScenarios[scenario].setup ? 'command' : 'cinematic');
       rig.focus(combatScenarios[scenario].focus);
       rig.update(1);
     }
@@ -353,7 +353,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                   </div>
                 )}
               </HudTools>
-              {scenario && <SandboxPanel scenario={scenario} onScenario={onScenario} restart={restart} session={session}
+              {scenario && <SandboxPanel selection={actualSelection} scenario={scenario} onScenario={onScenario} restart={restart} session={session}
                 tick={view.tick} reveal={reveal} setReveal={value => {
                   session.setReveal(value);
                   setReveal(value);

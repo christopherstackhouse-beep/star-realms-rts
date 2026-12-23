@@ -1,3 +1,4 @@
+import { RecoveryPanel } from './recovery-panel';
 import { useState } from 'react';
 import { combatScenarios, sensorRange, weaponPeriod, weaponRange } from '@star-realms/simulation';
 import type { Catalog, CombatAsset, CombatLogEntry, CombatScenarioId } from '@star-realms/simulation';
@@ -38,7 +39,8 @@ function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: Comba
     <div>{name(entry.source)} → {name(entry.target)}</div></>;
 }
 
-export function SandboxPanel({ scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+export function SandboxPanel({ selection, scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+  selection: readonly string[];
   scenario: CombatScenarioId;
   onScenario(value: CombatScenarioId): void;
   restart(): void;
@@ -62,10 +64,11 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
   const name = (asset: CombatAsset) => asset.unitId
     ? `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} ${units.get(asset.unitId)?.name ?? asset.unitId} (${asset.id.split('-').at(-1)})`
     : `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} homeworld`;
+  const trial = 'recovery' in combatScenarios[scenario].setup;
   const finished = session.current.outcome !== 'playing';
   const entries = showLog ? session.getSandboxLog() : [];
 
-  return <div className="sandbox-overlays">
+  return <div className={trial ? 'sandbox-overlays recovery-trial' : 'sandbox-overlays'}>
     <section className="sandbox-controls" aria-label="Local combat sandbox">
       <label htmlFor="scenario">Local combat sandbox</label>
       <select id="scenario" value={scenario} onChange={event => onScenario(event.target.value as CombatScenarioId)}>
@@ -106,6 +109,7 @@ export function SandboxPanel({ scenario, onScenario, restart, session, tick, rev
       </button>}
       <a href="?">Leave sandbox</a>
     </section>
+    {trial && <RecoveryPanel session={session} selection={selection} units={units} />}
     {inspected && unit && (
       <section className="sandbox-controls" aria-label="Enemy ship inspection">
         <div className="sandbox-heading"><h3>{unit.name}</h3><button onClick={closeInspection} aria-label="Close enemy inspection">×</button></div>

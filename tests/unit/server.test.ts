@@ -238,11 +238,21 @@ it('runs the same movement and economy over Colyseus while isolating each player
     joinedB.send(COMMAND_MESSAGE, raidOrder);
     expect(local.submit('b', raidOrder)).toEqual({ accepted: true });
     expect(await raidReceipt).toEqual({ accepted: true });
+    const recoveryViews: PlayerProjection[] = [];
+    const observe = joinedA.onMessage<PlayerProjection>(PROJECTION_MESSAGE, snapshot => {
+      if (snapshot.recovery.some(job => job.shipId === 'a-viper-1')) recoveryViews.push(snapshot);
+    });
     const observedTick = checkTick + 1_700;
     const localRaidA = waitForTick(joinedA, observedTick);
     const localRaidB = waitForTick(joinedB, observedTick);
     for (let tick = checkTick; tick < observedTick; tick++) { room.step(); local.step(); }
     const [raidA, raidB] = await Promise.all([localRaidA, localRaidB]);
+    observe();
+    expect(recoveryViews).toHaveLength(400);
+    expect(recoveryViews[0]!.recovery).toContainEqual(expect.objectContaining({ shipId: 'a-viper-1', state: 'repairing' }));
+    expect(raidA.recoveryEvents).toContainEqual(expect.objectContaining({ kind: 'redeployed', detail: 'a-viper-1' }));
+    expect(raidB.recoveryEvents.every(e => !e.detail.includes('a-viper-1'))).toBe(true);
+    expect(raidB.recovery.every(job => job.shipId !== 'a-viper-1')).toBe(true);
     expect(raidA).toEqual(local.getProjection('a'));
     expect(raidB).toEqual(local.getProjection('b'));
     expect(raidA.ships.some(ship => ship.owner === 'a' && ship.activity === 'blockaded')).toBe(true);

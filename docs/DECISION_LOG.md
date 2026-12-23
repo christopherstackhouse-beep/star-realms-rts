@@ -12,3 +12,7 @@ Use separate physical sizes and combat roles, soft spacing, preferred engagement
 ### Future wreckage
 
 A disabled ship will leave a damaged hull, debris and effects at its disablement site. Wreckage persists through repair and any wait for fleet capacity until the ship redeploys from its owner's homeworld. It respects sensor visibility, cannot be targeted and never blocks movement. Friendly wreckage should support inspection of recovery progress. Recovery, wreckage, and destruction animation remain deferred.
+
+## M04.0 recovery
+
+Adopt the compressed physical-size capacity scale and standard-cost repair times in [Milestone 04](MILESTONE_04.md). Pending and recovering contracts share a completion-ordered launch gate with stable ID ties. Skip ships too large for current headroom. Active overages survive source loss. Recurring instant repair retains one charge per eligible source. One-shot effects with no target expire. Retained charges provisionally expire if the source becomes inactive. Reinforcement orders and wreckage remain planned.

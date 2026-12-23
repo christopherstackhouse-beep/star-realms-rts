@@ -85,7 +85,7 @@ function formationTargets(
 }
 
 export class FleetMovement {
-  private readonly destinations = new Map<Ship, Destination>();
+  private readonly destinations = new WeakMap<Ship, Destination>();
 
   constructor(private readonly field: Battlefield) {}
 

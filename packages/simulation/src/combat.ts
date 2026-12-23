@@ -46,7 +46,7 @@ class SpatialShips {
     return `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)}`;
   }
 
-  nearby(origin: Point, radius: number): Entity[] {
+  nearby(origin: Point, radius: number, excludeOwner?: PlayerId): Entity[] {
     const result: Entity[] = [];
     const left = Math.floor((origin.x - radius) / cellSize) * cellSize;
     const top = Math.floor((origin.y - radius) / cellSize) * cellSize;
@@ -54,7 +54,7 @@ class SpatialShips {
       for (let x = left; x <= origin.x + radius; x += cellSize) {
         const bucket = this.cells.get(this.key(x, y));
         if (bucket) for (const candidate of bucket) {
-          if (distance(origin, candidate.position) <= radius) result.push(candidate);
+          if (candidate.owner !== excludeOwner && distance(origin, candidate.position) <= radius) result.push(candidate);
         }
       }
     }
@@ -64,6 +64,7 @@ class SpatialShips {
 
 export class Combat {
   private readonly homes: Record<PlayerId, Home>;
+  private readonly activeCounts = { a: 0, b: 0 };
   private readonly seen = { a: new Set<string>(), b: new Set<string>() };
   private readonly tradeContacts = {
     a: new Map<string, Obstacle>(),
@@ -133,12 +134,14 @@ export class Combat {
 
   refresh() {
     this.entities.clear();
+    this.activeCounts.a = this.activeCounts.b = 0;
     const active: Entity[] = [];
     for (const ship of this.ships) {
       if (ship.combat.disabledAt !== null) continue;
       const entity: Entity = { id: ship.id, owner: ship.owner, position: ship.position, radius: ship.radius, ship };
       this.entities.set(entity.id, entity);
       active.push(entity);
+      this.activeCounts[ship.owner]++;
     }
     for (const home of Object.values(this.homes)) if (home.hull > 0) {
       this.entities.set(home.id, { ...home, home });
@@ -156,7 +159,9 @@ export class Combat {
 
   private observe(owner: PlayerId, origin: Point, radius: number) {
     const seen = this.seen[owner];
-    for (const candidate of this.grid.nearby(origin, radius)) if (candidate.owner !== owner) seen.add(candidate.id);
+    if (this.activeCounts[owner === 'a' ? 'b' : 'a']) {
+      for (const candidate of this.grid.nearby(origin, radius, owner)) seen.add(candidate.id);
+    }
     const enemyHome = this.entities.get(owner === 'a' ? 'home:b' : 'home:a');
     if (enemyHome && edgeDistance(origin, enemyHome) <= radius) seen.add(enemyHome.id);
   }
@@ -215,19 +220,28 @@ export class Combat {
     ship.route = [];
   }
 
-  step(tick: number) {
+  redeployed(id: string) {
+    this.deathWitnesses.delete(id);
+  }
+
+  step(tick: number, forced: ReadonlySet<string> = new Set()) {
     this.refresh();
     for (const owner of PLAYER_IDS) this.effects[owner] = this.effects[owner].filter(({ effect }) => effect.tick > tick - 14);
     const hits = new Map<Entity, number>();
     const shots = this.journal ? new Map<Entity, CombatContribution[]>() : undefined;
     for (const ship of this.ships) {
       if (ship.combat.disabledAt !== null) continue;
+      if (forced.has(ship.id)) {
+        hits.set(this.entities.get(ship.id)!, ship.combat.hull);
+        continue;
+      }
       if (ship.tradeRun) continue;
       this.engage(ship, tick, hits, shots);
     }
     // Every ship that was operational at the start of this fire phase gets its
     // shot. Last Stand resolves in subsequent simultaneous waves.
     let wave = this.damage(hits, tick, 'weapon', shots);
+    const losses = [...wave];
     if (wave.length) this.refresh();
     while (wave.length) {
       const discharge = new Map<Entity, number>();
@@ -235,7 +249,7 @@ export class Combat {
       for (const source of wave) {
         if (source.unit.last_stand_damage <= 0) continue;
         const radius = source.unit.last_stand_radius;
-        const targets = this.nearbyTargets(source.position, radius)
+        const targets = this.nearbyTargets(source.position, radius, source.owner)
           .filter(target => this.canDamage(source.owner, target))
           .sort(compareId);
         if (!targets.length) continue;
@@ -252,6 +266,7 @@ export class Combat {
         for (const target of targets) this.collect(discharge, target, share, source, standHits);
       }
       wave = this.damage(discharge, tick, 'last-stand', standHits);
+      losses.push(...wave);
       if (wave.length) this.refresh();
     }
     if (this.homes.a.hull === 0 || this.homes.b.hull === 0) {
@@ -259,10 +274,11 @@ export class Combat {
       this.winner = this.homes.a.hull > 0 ? 'a' : this.homes.b.hull > 0 ? 'b' : null;
       this.journal?.record(tick, { kind: 'outcome', winner: this.winner }, true);
     }
+    return losses;
   }
 
-  private nearbyTargets(origin: Point, radius: number) {
-    const targets = this.grid.nearby(origin, radius);
+  private nearbyTargets(origin: Point, radius: number, owner: PlayerId) {
+    const targets = this.grid.nearby(origin, radius, owner);
     for (const home of Object.values(this.homes)) {
       const target = this.entities.get(home.id);
       if (target && edgeDistance(origin, target) <= radius) targets.push(target);
@@ -296,6 +312,8 @@ export class Combat {
       state.designated = null;
     }
 
+    // Each player sees all its own ships. No additional contacts means no legal targets.
+    if (this.seen[ship.owner].size === this.activeCounts[ship.owner]) return;
     const existing = state.targetId && this.entities.get(state.targetId);
     if (existing && possible(existing) && edgeDistance(ship.position, existing) <= range) return existing;
     // Prefer immediate fire over a chase. Keep a valid pursuit if no shot is available.
@@ -304,7 +322,7 @@ export class Combat {
     let bestRank = Infinity;
     let bestScore = Infinity;
     const pursuing = existing && possible(existing) ? existing : undefined;
-    for (const candidate of this.nearbyTargets(ship.position, pursuing || !canPursue ? range : Math.max(range, leash * 2))) {
+    for (const candidate of this.nearbyTargets(ship.position, pursuing || !canPursue ? range : Math.max(range, leash * 2), ship.owner)) {
       if (!possible(candidate)) continue;
       const gap = edgeDistance(ship.position, candidate);
       const role = 'ship' in candidate ? profile(candidate.ship.unit).role : 'structure';
@@ -534,6 +552,7 @@ export class Combat {
       ship.combat.targetId = null;
       ship.combat.designated = null;
       ship.combat.resumeRoute = null;
+      ship.wasTrading = ship.tradeRun !== null;
       this.trade.stop(ship);
       ship.route = [];
       ship.speed = 0;

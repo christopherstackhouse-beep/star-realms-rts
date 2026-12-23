@@ -4,7 +4,7 @@ export { Match } from './match';
 export { createSeededRng } from './rng';
 export { getBattlefield, type Battlefield } from './battlefield';
 export { formationSlots } from './formations';
-export { combatScenarios, type CombatScenarioId } from './sandbox';
+export { combatScenarios, type RecoveryAction, type CombatScenarioId } from './sandbox';
 export { weaponRange, weaponPeriod, sensorRange } from './combat-balance';
 
 export type { CombatAsset, CombatLogEntry } from './combat-journal';
