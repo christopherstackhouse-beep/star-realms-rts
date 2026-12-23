@@ -61,3 +61,42 @@ test('keeps touch recovery controls reachable inside the floating panel', async 
   await expect(page.getByRole('region', { name: 'Trade Row' })).toBeInViewport();
   expect(await controls.boundingBox()).toEqual(before);
 });
+
+for (const speed of [1, 2, 5]) {
+  test(`Mass Casualty returns every contract at ${speed}× after disabling a running fleet`, async ({ page }) => {
+    test.setTimeout(145_000);
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/?sandbox=massRecovery');
+    const lab = page.getByRole('region', { name: 'Recovery lab' });
+    const timer = lab.getByRole('timer');
+    await page.getByRole('combobox', { name: 'Speed' }).selectOption(String(speed));
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await lab.getByText('Disable all').click();
+    await expect(lab).toContainText('Active ships 0');
+    await expect(lab).toContainText('Repairing 25');
+    await expect(page.getByText('Running', { exact: true })).toBeVisible();
+    const start = await timer.innerText();
+    await expect(timer).not.toHaveText(start);
+    await expect(lab).toContainText('Active ships 5', { timeout: 25000 });
+    await expect(lab).toContainText('Active ships 25', { timeout: 100000 });
+    await expect(lab).toContainText('Repairing 0');
+    await expect(lab).toContainText('Ready reserve 0');
+    await expect(lab).toContainText('Contracted 30');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('paused Mass Casualty keeps Resume accessible at the end of the repair list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?sandbox=massRecovery');
+  const lab = page.getByRole('region', { name: 'Recovery lab' });
+  await lab.getByText('Disable all').click();
+  await lab.locator('article').last().scrollIntoViewIfNeeded();
+  await expect(page.getByText('Paused', { exact: true })).toBeInViewport();
+  const resume = page.getByRole('button', { name: 'Resume', exact: true });
+  await expect(resume).toBeInViewport();
+  await expect(lab.getByRole('timer')).toContainText('Tick 1 · 0.05 s');
+  await resume.click();
+  await expect(lab.getByRole('timer')).not.toContainText('Tick 1 ·');
+});

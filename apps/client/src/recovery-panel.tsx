@@ -14,6 +14,7 @@ export function RecoveryPanel({ session, selection, units }: {
   const seconds = (ticks: number) => Number((ticks / view.tickRate).toFixed(2));
   return <section className="sandbox-controls recovery-panel" aria-label="Recovery lab">
     <h3>Recovery lab <small>Max {max}</small></h3>
+    <span role="timer" aria-label="Simulation time">Tick {view.tick} · {seconds(view.tick)} s elapsed</span>
     <div className="recovery-grid">
       <div>Active <b>{view.activeCapacity}</b><br />Free to deploy <b>{Math.max(0, max - view.activeCapacity)}</b></div>
       <div>Contracted <b>{view.contractedCapacity}</b><br />Free to buy <b>{Math.max(0, max - view.contractedCapacity)}</b></div>

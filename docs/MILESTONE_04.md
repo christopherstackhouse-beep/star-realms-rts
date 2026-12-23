@@ -99,3 +99,19 @@ Run `npx tsx tests/combat-benchmark.ts` and `npx tsx tests/recovery-benchmark.ts
 | Alternating relay loss and restoration | 380 | 0.067 | 0.219 | 1.319 |
 
 The first all-friendly run peaked at 80.331 ms, above the 50 ms budget. The simulation now avoids empty opponent scans, excludes friendlies earlier in hostile spatial queries and skips acquisition without visible contacts. The final runs stayed below budget. The prior M03.4 combat report measured 1.033 / 3.941 / 25.711 ms. Timing is host-sensitive. The new benchmark excludes browser rendering, serialization, transport and long matches. Bursts use a small sample and launch berth searches still scale with nearby occupancy. Relay cycling deliberately preserves over-cap fleets after loss.
+
+## M04.0.1 · Mass Casualty playback
+
+**Disable all** preserves playback. If you start paused, the action resolves at tick 1 (0.05 s) and the clock waits there. Speed selection alone does not resume playback. Press **Resume** on the pinned status bar to start the timers. If you disable ships during playback, the clock continues at your selected speed. The Recovery lab shows the current tick and elapsed simulation time.
+
+In the original interface, scrolling through 25 repairs could hide both Resume and the time readout. The apparent freeze reproduced while paused. With playback running the shared simulation continued through all four waves. No change to repair deadlines, capacity, spawn logic or victory rules was needed.
+
+| Time after loss | Tick for a tick-1 loss | Returning ships | Active ships | Active / contracted capacity |
+| --- | ---: | --- | ---: | ---: |
+| 0 s | 1 | None | 0 | 0 / 30 |
+| 15 s | 301 | 5 Scouts | 5 | 5 / 30 |
+| 20 s | 401 | 5 Vipers | 10 | 10 / 30 |
+| 30 s | 601 | 5 Explorers and 5 Corvettes | 20 | 20 / 30 |
+| 75 s | 1501 | 5 Battle Blobs | 25 | 30 / 30 |
+
+Authority stays at 50. Zero active ships alone never ends a match. At 30 contracted capacity in this scenario, you can still inspect the market but need additional capacity before buying another ship.

@@ -241,3 +241,78 @@ it('distributes a mass launch across clear, unique berths', () => {
     }
   }
 });
+
+it('keeps all 25 contracts and advances every Mass Casualty timer through the exact launch ticks', () => {
+  const m = setup(combatScenarios.massRecovery.setup);
+  const original = ids(m);
+  expect(original).toHaveLength(25);
+  const first = act(m, disable(...original));
+  expect(first).toMatchObject({ tick: 1, activeCapacity: 0, contractedCapacity: 30,
+    own: { authority: 50, trade: 20 }, outcome: 'playing' });
+  expect(first.recovery).toHaveLength(25);
+  const deadlines = new Map(first.recovery.map(job => [job.shipId, job.readyTick]));
+  const launches: number[] = [];
+  for (let tick = 2; tick <= 1501; tick++) {
+    m.step();
+    const state = view(m);
+    expect(state.tick).toBe(tick);
+    expect(state.own.authority).toBe(50);
+    expect(state.outcome).toBe('playing');
+    expect(state.contractedCapacity).toBe(30);
+    const waiting = state.recovery.map(job => job.shipId);
+    const active = state.ships.map(ship => ship.id);
+    expect([...waiting, ...active].sort()).toEqual([...original].sort());
+    expect([...waiting].sort()).toEqual(original.filter(id => deadlines.get(id)! > tick).sort());
+    for (const job of state.recovery) {
+      if (job.state !== 'repairing' || job.readyTick !== deadlines.get(job.shipId)) {
+        throw new Error('Unexpected timer or reserve entry for ' + job.shipId);
+      }
+    }
+    for (const ship of state.ships) if (deadlines.get(ship.id) === tick) {
+      launches.push(tick);
+      expect(ship.hull).toBe(ship.maxHull);
+      if (ship.unitId === 'scout') expect(ship.activity).toBe('outbound');
+    }
+  }
+  expect(launches).toEqual([301, 401, 601, 601, 1501].flatMap(tick => Array<number>(5).fill(tick)));
+  expect(view(m).activeCapacity).toBe(30);
+  const deposits = new Set(view(m).deposits.map(d => d.shipId));
+  expect(view(m).ships.filter(s => s.unitId === 'scout').every(s => deposits.has(s.id))).toBe(true);
+});
+
+it('allows purchases and a home-sourced instant repair with no active ships', () => {
+  const m = setup();
+  act(m, disable(...ids(m)));
+  expect(view(m).activeCapacity).toBe(0);
+  expect(buy(m)).toEqual({ accepted: true });
+  const after = act(m, once);
+  expect(after.own.trade).toBe(18);
+  expect(after.ships).toHaveLength(1);
+  expect(after.deployments).toHaveLength(1);
+  expect(after.recovery.filter(job => job.state === 'repairing')).toHaveLength(4);
+});
+
+it('fills available slots after total loss over cap and releases the rest on restoration', () => {
+  const m = setup(combatScenarios.capacityCrisis.setup);
+  const original = ids(m);
+  const empty = act(m, lose, disable(...original));
+  expect(empty).toMatchObject({ activeCapacity: 0, contractedCapacity: 34, outcome: 'playing' });
+  expect(advance(m, 399).activeCapacity).toBe(0);
+  expect(advance(m, 1).activeCapacity).toBe(29);
+  const blocked = advance(m, 1400);
+  expect(blocked.recovery.map(job => job.state)).toEqual(['reserve', 'reserve']);
+  expect(blocked.own.authority).toBe(50);
+  expect(act(m, restore).activeCapacity).toBe(34);
+  expect(ids(m)).toEqual(original);
+});
+
+it('continues from an entirely reserved fleet with zero headroom', () => {
+  const m = new Match({ ...base, catalog: { ...catalog, balance: { ...catalog.balance, starting_capacity: 0 } },
+    sandbox: { ...combatScenarios.recovery.setup, recovery: { relay: true } } });
+  act(m, lose, disable(...ids(m)));
+  const waiting = advance(m, 1500);
+  expect(waiting.activeCapacity).toBe(0);
+  expect(waiting.recovery.map(j => j.state)).toEqual(Array(5).fill('reserve'));
+  expect(advance(m, 10)).toMatchObject({ tick: 1511, outcome: 'playing' });
+  expect(act(m, restore)).toMatchObject({ activeCapacity: 6, recovery: [] });
+});

@@ -266,3 +266,50 @@ it('runs the same movement and economy over Colyseus while isolating each player
     await server.gracefullyShutdown(false);
   }
 }, 15_000);
+
+it('continues on both clients when the last Vipers disable one another simultaneously', async () => {
+  const duel = (matchId: string) => new Match({
+    matchId, seed: 42, catalog: foundationCatalog(), sandbox: { ships: [
+      { owner: 'a', unitId: 'viper', x: 2200, y: 2000, hull: 0.1 },
+      { owner: 'b', unitId: 'viper', x: 2300, y: 2000, hull: 0.1 },
+    ] },
+  });
+  // Only the test server chooses the starting fleet. Join messages cannot set it.
+  class DuelRoom extends ManualFoundationRoom {
+    protected override createMatch() { return duel(this.roomId); }
+  }
+  const server = createFoundationServer(DuelRoom);
+  const clients: Room[] = [];
+  try {
+    await server.listen(0, '127.0.0.1');
+    const address = server.transport.server?.address();
+    if (!address || typeof address === 'string') throw new Error('Expected TCP address');
+    const url = 'http://127.0.0.1:' + address.port;
+    const a = await new Client(url).joinOrCreate(FOUNDATION_ROOM);
+    clients.push(a);
+    await nextMessage(a, PROJECTION_MESSAGE);
+    const b = await new Client(url).joinById(a.roomId);
+    clients.push(b);
+    await nextMessage(b, PROJECTION_MESSAGE);
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    if (!(room instanceof DuelRoom)) throw new Error('Expected duel room');
+    const local = new LocalMatchAdapter(duel(a.roomId));
+    for (let tick = 1; tick <= 401; tick++) {
+      const snapshots = clients.map(client => nextMessage<PlayerProjection>(client, PROJECTION_MESSAGE));
+      room.step();
+      local.step();
+      for (const state of await Promise.all(snapshots)) {
+        expect(state).toEqual(local.getProjection(state.playerId));
+        expect(state.tick).toBe(tick);
+        expect(state.outcome).toBe('playing');
+        expect(state.own.authority).toBe(50);
+        expect(state.activeCapacity).toBe(tick === 401 ? 1 : 0);
+        expect(state.contractedCapacity).toBe(1);
+        expect(state.recovery).toHaveLength(tick === 401 ? 0 : 1);
+      }
+    }
+  } finally {
+    await Promise.all(clients.map(client => client.leave()));
+    await server.gracefullyShutdown(false);
+  }
+}, 15_000);

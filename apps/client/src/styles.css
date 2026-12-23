@@ -349,3 +349,29 @@ kbd { color: var(--muted); margin-left: 4px; }
   .recovery-grid { grid-template-columns: 1fr; }
   .recovery-panel, .recovery-trial select { min-width: 0; max-width: 100%; }
 }
+
+/* Keep playback accessible while inspecting the last repair on a short screen. */
+.recovery-trial { scroll-padding-top: 64px; }
+.recovery-playback {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: #102734;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.recovery-playback[data-paused="true"] { background: #302513; color: #ffd27e; }
+.recovery-playback[data-paused="true"] button { background: #ffd27e; color: #231a0e; font-weight: 700; }
+@media (max-width: 580px) {
+  .recovery-trial .sandbox-playback { grid-template-columns: 1fr; }
+  .recovery-playback { font-size: 11px; padding: 5px; }
+  .recovery-playback button { min-height: 44px; padding: 5px; }
+}

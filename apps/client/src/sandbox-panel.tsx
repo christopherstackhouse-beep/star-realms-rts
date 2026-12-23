@@ -68,7 +68,18 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
   const finished = session.current.outcome !== 'playing';
   const entries = showLog ? session.getSandboxLog() : [];
 
+  const toggle = <button disabled={finished} onClick={() => {
+    session.setSandboxPaused(!paused);
+    setPaused(!paused);
+  }}>{paused ? 'Resume' : 'Pause'}</button>;
+
   return <div className={trial ? 'sandbox-overlays recovery-trial' : 'sandbox-overlays'}>
+    {trial && <div className="recovery-playback" data-paused={paused && !finished}>
+      <div><strong>{finished ? 'Match ended' : paused ? 'Paused' : 'Running'}</strong> · {speed}×
+        <div>{(tick / rate).toFixed(2)} s</div>
+      </div>
+      {!finished && toggle}
+    </div>}
     <section className="sandbox-controls" aria-label="Local combat sandbox">
       <label htmlFor="scenario">Local combat sandbox</label>
       <select id="scenario" value={scenario} onChange={event => onScenario(event.target.value as CombatScenarioId)}>
@@ -77,10 +88,7 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
       </select>
       <p className="muted">{combatScenarios[scenario].description}</p>
       <div className="sandbox-playback" aria-label="Simulation controls">
-        <button disabled={finished} onClick={() => {
-          session.setSandboxPaused(!paused);
-          setPaused(!paused);
-        }}>{paused ? 'Resume' : 'Pause'}</button>
+        {!trial && toggle}
         <label className="sandbox-speed">Speed
           <select value={speed} onChange={event => {
             const next = Number(event.target.value) as SandboxSpeed;
@@ -91,7 +99,7 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
           </select>
         </label>
         <button disabled={!paused || finished} onClick={() => session.advanceSecond()}>Advance 1 second</button>
-        <span role="timer" aria-label="Simulation time">{(tick / rate).toFixed(2)} s</span>
+        {!trial && <span role="timer" aria-label="Simulation time">{(tick / rate).toFixed(2)} s</span>}
       </div>
       <label className="sandbox-reveal"><input type="checkbox" checked={reveal}
         onChange={event => setReveal(event.target.checked)} /> Reveal Battlefield</label>
