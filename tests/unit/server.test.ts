@@ -39,7 +39,11 @@ it('runs the same movement and economy over Colyseus while isolating each player
 
     expect(await (await fetch(`${url}/health`)).json()).toEqual({ status: 'ok', catalogUnits: 50, tickRate: 20 });
 
-    const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, { playerId: 'b' });
+    const joinedA = await new Client(url).joinOrCreate(FOUNDATION_ROOM, {
+      playerId: 'b',
+      sandbox: { ships: [], authority: { a: 1 }, raiders: [{ owner: 'b', unitId: 'viper', x: 800, y: 1080 }] },
+      revealBattlefield: true, paused: true, speed: 2,
+    });
     connections.push(joinedA);
     const initialA = await nextMessage<PlayerProjection>(joinedA, PROJECTION_MESSAGE);
     const joinedB = await new Client(url).joinById(joinedA.roomId);
@@ -189,6 +193,60 @@ it('runs the same movement and economy over Colyseus while isolating each player
     expect(finalA).toEqual(local.getProjection('a'));
     expect(finalA.ships.some(ship => ship.id === deployment.shipId)).toBe(true);
     expect((await afterDeploymentB).ships.some(ship => ship.id === deployment.shipId)).toBe(false);
+
+    // A join option must not change the authoritative setup. Send both
+    // starting Vipers toward an engagement and compare addressed combat views.
+    expect(initialA.own.authority).toBe(50);
+    expect(initialA.ships).toHaveLength(10);
+    const startCombat = finalA.tick;
+    for (const [playerId, connection] of [['a', joinedA], ['b', joinedB]] as const) {
+      const current = local.getProjection(playerId);
+      const order: Command = {
+        playerId, matchId: current.matchId, tick: startCombat, sequence: current.own.nextSequence,
+        payload: { type: 'move', shipIds: [`${playerId}-viper-1`], formation: 'balanced',
+          target: { x: playerId === 'a' ? 2340 : 2390, y: 2000 } },
+      };
+      const receipt = nextMessage<CommandResult>(connection, COMMAND_RESULT_MESSAGE);
+      connection.send(COMMAND_MESSAGE, order);
+      expect(local.submit(playerId, order)).toEqual({ accepted: true });
+      expect(await receipt).toEqual({ accepted: true });
+    }
+    const checkTick = startCombat + 720;
+    const contactA = waitForTick(joinedA, checkTick);
+    const contactB = waitForTick(joinedB, checkTick);
+    for (let tick = startCombat; tick < checkTick; tick += 1) { room.step(); local.step(); }
+    const [combatA, combatB] = await Promise.all([contactA, contactB]);
+    expect(combatA).toEqual(local.getProjection('a'));
+    expect(combatB).toEqual(local.getProjection('b'));
+    expect(combatA.ships.some(ship => ship.id === 'b-viper-1')).toBe(true);
+    expect(combatA.ships.some(ship => ship.id === 'b-viper-2')).toBe(false);
+    expect(combatA.ships.some(ship => ship.id === 'a-viper-1' && ship.hull < ship.maxHull)).toBe(true);
+
+    const sandboxAttempt = nextMessage<CommandResult>(joinedA, COMMAND_RESULT_MESSAGE);
+    joinedA.send(COMMAND_MESSAGE, {
+      playerId: 'a', matchId: combatA.matchId, tick: combatA.tick, sequence: combatA.own.nextSequence,
+      payload: { type: 'sandbox-raid', active: true },
+    });
+    expect(await sandboxAttempt).toEqual({ accepted: false, reason: 'malformed' });
+    expect(local.setSandboxRaid(true)).toBe(false);
+
+    const raidOrder: Command = {
+      playerId: 'b', matchId: combatB.matchId, tick: combatB.tick, sequence: combatB.own.nextSequence,
+      payload: { type: 'move', shipIds: ['b-viper-2'], target: { x: 800, y: 1080 }, formation: 'balanced' },
+    };
+    const raidReceipt = nextMessage<CommandResult>(joinedB, COMMAND_RESULT_MESSAGE);
+    joinedB.send(COMMAND_MESSAGE, raidOrder);
+    expect(local.submit('b', raidOrder)).toEqual({ accepted: true });
+    expect(await raidReceipt).toEqual({ accepted: true });
+    const observedTick = checkTick + 1_700;
+    const localRaidA = waitForTick(joinedA, observedTick);
+    const localRaidB = waitForTick(joinedB, observedTick);
+    for (let tick = checkTick; tick < observedTick; tick++) { room.step(); local.step(); }
+    const [raidA, raidB] = await Promise.all([localRaidA, localRaidB]);
+    expect(raidA).toEqual(local.getProjection('a'));
+    expect(raidB).toEqual(local.getProjection('b'));
+    expect(raidA.ships.some(ship => ship.owner === 'a' && ship.activity === 'blockaded')).toBe(true);
+    expect(raidB.ships.some(ship => ship.owner === 'a' && ship.activity === 'blockaded')).toBe(false);
 
     await joinedA.leave();
     connections.shift();

@@ -17,11 +17,28 @@ export const FORMATION_NAMES: Record<Formation, string> = {
   spread: 'Spread',
 };
 
+export const STANCES = ['aggressive', 'defensive', 'hold'] as const;
+export type Stance = (typeof STANCES)[number];
+export const TARGET_PRIORITIES = ['balanced', 'ships', 'structures'] as const;
+export type TargetPriority = (typeof TARGET_PRIORITIES)[number];
+
 const entityId = z.string().min(1).max(64);
 const shipIds = z.array(entityId).min(1).max(256);
 const formation = z.enum(FORMATIONS);
 const point = z.strictObject({ x: z.number(), y: z.number() });
 const fleetId = entityId;
+
+const combatOrder = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('attack'), targetId: entityId }),
+  z.strictObject({ kind: z.literal('attack-move'), target: point, formation }),
+  z.strictObject({ kind: z.literal('defend'), target: point, formation }),
+  z.strictObject({ kind: z.literal('escort'), targetId: entityId }),
+  z.strictObject({ kind: z.literal('retreat'), target: point }),
+  z.strictObject({ kind: z.literal('hold') }),
+]);
+export type CombatOrder = z.infer<typeof combatOrder>;
+
+const tactics = { stance: z.enum(STANCES), priority: z.enum(TARGET_PRIORITIES) };
 
 export const commandSchema = z.strictObject({
   playerId: z.enum(PLAYER_IDS),
@@ -30,6 +47,9 @@ export const commandSchema = z.strictObject({
   tick: z.int().nonnegative(),
   payload: z.discriminatedUnion('type', [
     z.strictObject({ type: z.literal('probe') }),
+    z.strictObject({ type: z.literal('combat'), shipIds, order: combatOrder }),
+    z.strictObject({ type: z.literal('tactics'), shipIds, ...tactics }),
+    z.strictObject({ type: z.literal('fleet-tactics'), fleetId, ...tactics }),
     z.strictObject({ type: z.literal('purchase'), offerId: entityId }),
     z.strictObject({ type: z.literal('trade'), shipIds, enabled: z.boolean() }),
     z.strictObject({ type: z.literal('move'), target: point, shipIds, formation }),
@@ -64,6 +84,9 @@ export type CommandResult =
         | 'fleet-name-in-use'
         | 'fleet-limit'
         | 'not-trade-capable'
+        | 'invalid-target'
+        | 'unarmed'
+        | 'match-ended'
         | PurchaseRejection;
     };
 
@@ -77,18 +100,42 @@ export interface ShipProjection extends Point {
   readonly owner: PlayerId;
   readonly unitId: string;
   readonly model: 'scout' | 'viper';
-  readonly activity: 'idle' | 'moving' | 'outbound' | 'loading' | 'returning';
+  readonly activity: 'idle' | 'moving' | 'outbound' | 'loading' | 'returning' | 'evading' | 'rerouting' | 'emergency' | 'trapped' | 'blockaded';
   readonly cargo: number;
+  readonly faction: string;
+  readonly hull: number;
+  readonly maxHull: number;
+  readonly stance: Stance;
+  readonly priority: TargetPriority;
+  readonly engagement: boolean;
   readonly heading: number;
   readonly speed: number;
   readonly radius: number;
   readonly moving: boolean;
 }
 
+export interface DisabledShip {
+  readonly id: string;
+  readonly unitId: string;
+  readonly tick: number;
+}
+
+export interface CombatEffect {
+  readonly id: number;
+  readonly tick: number;
+  readonly kind: 'beam' | 'impact' | 'disabled' | 'last-stand';
+  readonly at: Point;
+  readonly from?: Point;
+  readonly faction: string;
+  readonly radius?: number;
+}
+
 export interface FleetProjection {
   readonly id: string;
   readonly name: string;
   readonly formation: Formation;
+  readonly stance: Stance;
+  readonly priority: TargetPriority;
   readonly shipIds: readonly string[];
   readonly destination: Point | null;
 }
@@ -142,6 +189,9 @@ export interface PlayerProjection {
   readonly deployments: readonly Deployment[];
   readonly deposits: readonly TradeDeposit[];
   readonly lastPurchase: PurchaseReceipt | null;
+  readonly disabledShips: readonly DisabledShip[];
+  readonly combatEffects: readonly CombatEffect[];
+  readonly outcome: 'playing' | 'victory' | 'defeat' | 'draw';
   readonly activeCapacity: number;
   readonly contractedCapacity: number;
 }

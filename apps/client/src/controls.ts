@@ -1,14 +1,16 @@
-import type { Point, ShipProjection } from '@star-realms/protocol';
+import type { PlayerId, Point, ShipProjection } from '@star-realms/protocol';
 import type { BattlefieldCamera } from './camera';
 import type { BattlefieldSession } from './session';
 
-export type TouchMode = 'pan' | 'select' | 'move';
+export type TouchMode = 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
 
 export interface FieldActions {
   selected: ReadonlySet<string>;
   touchMode: TouchMode;
+  inspect(shipId: string): void;
+  canInspectEnemy: boolean;
   select(ids: readonly string[], additive: boolean): void;
-  move(point: Point): void;
+  move(point: Point, targetId?: string): void;
   assignGroup(group: number): void;
   recallGroup(group: number): void;
   cancel(): void;
@@ -16,7 +18,7 @@ export interface FieldActions {
 
 export function bindFieldControls(
   canvas: HTMLCanvasElement, stage: HTMLElement, box: HTMLElement, rig: BattlefieldCamera, session: BattlefieldSession,
-  readActions: () => FieldActions, readRenderedShips: () => readonly ShipProjection[],
+  readActions: () => FieldActions, readRenderedShips: () => readonly ShipProjection[], homeworlds: readonly (Point & { readonly id: string })[],
 ) {
   const keys = new Set<string>();
   const touches = new Map<number, Point>();
@@ -30,22 +32,36 @@ export function bindFieldControls(
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
   const size = () => ({ w: canvas.clientWidth, h: canvas.clientHeight });
-  const moveAt = (point: Point) => {
-    const { w, h } = size();
-    const target = rig.ground(point, w, h);
-    if (target) readActions().move(target);
-  };
-  const screenShips = () => {
+  const screenShips = (friendly: boolean | null = true) => {
     const { w, h } = size();
     return readRenderedShips()
-      .filter(ship => ship.owner === session.current.playerId)
-      .map(ship => ({ id: ship.id, ...rig.screen(ship, w, h, 7) }))
+      .filter(ship => friendly === null || (ship.owner === session.current.playerId) === friendly)
+      .map(ship => ({ id: ship.id, owner: ship.owner, ...rig.screen(ship, w, h, 7) }))
       .filter(point => point.visible);
   };
+  const moveAt = (pixel: Point) => {
+    const { w, h } = size();
+    const target = rig.ground(pixel, w, h);
+    if (!target) return;
+    const mode = readActions().touchMode;
+    if (mode === 'attack' || mode === 'escort') {
+      const contacts = new Set(session.current.ships.map(ship => ship.id));
+      const found = screenShips(mode === 'escort').filter(ship => contacts.has(ship.id)).map(ship => ({
+        id: ship.id, distance: Math.hypot(pixel.x - ship.x, pixel.y - ship.y),
+      })).sort((a, b) => a.distance - b.distance)[0];
+      const home = mode === 'attack' && homeworlds.find(site => site.id !== session.current.playerId &&
+        Math.hypot(target.x - site.x, target.y - site.y) < 180);
+      const id = found && found.distance <= 22 ? found.id : home ? `home:${home.id as PlayerId}` : undefined;
+      readActions().move(target, id);
+    } else readActions().move(target);
+  };
   const selectAt = (point: Point, additive: boolean) => {
-    const closest = screenShips().map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
+    const actions = readActions();
+    const closest = screenShips(actions.canInspectEnemy && !additive ? null : true).map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
       .sort((a, b) => a.distance - b.distance)[0];
-    readActions().select(closest && closest.distance <= 20 ? [closest.id] : [], additive);
+    const picked = closest && closest.distance <= 20 ? closest : undefined;
+    if (picked && picked.owner !== session.current.playerId) actions.inspect(picked.id);
+    else actions.select(picked ? [picked.id] : [], additive);
   };
   function panDelta(dx: number, dy: number) {
     const ratio = rig.distance / Math.max(1, canvas.clientHeight) * 0.8;
@@ -145,7 +161,7 @@ export function bindFieldControls(
       touches.delete(event.pointerId);
       if (!touchMoved && !touches.size) {
         const mode = readActions().touchMode;
-        if (mode === 'move') moveAt(point);
+        if (mode !== 'pan' && mode !== 'select') moveAt(point);
         else selectAt(point, mode === 'select');
       }
       if (!touches.size) drag = undefined;
@@ -155,7 +171,7 @@ export function bindFieldControls(
     if (drag.button === 0) {
       if (box.hidden) {
         const mode = readActions().touchMode;
-        if (mode === 'move') moveAt(point);
+        if (mode !== 'pan' && mode !== 'select') moveAt(point);
         else selectAt(point, event.shiftKey || mode === 'select');
       }
       else {

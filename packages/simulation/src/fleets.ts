@@ -1,4 +1,4 @@
-import type { FleetProjection, Formation, Point } from '@star-realms/protocol';
+import type { FleetProjection, Formation, Point, Stance, TargetPriority } from '@star-realms/protocol';
 import { clamp, distance } from './battlefield';
 import type { Battlefield } from './battlefield';
 import { formationSlots } from './formations';
@@ -9,13 +9,15 @@ export interface Fleet {
   readonly id: string;
   readonly name: string;
   formation: Formation;
+  stance: Stance;
+  priority: TargetPriority;
   readonly ships: Set<string>;
   destination: Point | null;
 }
 
 export function projectFleet(fleet: Fleet): FleetProjection {
   return {
-    id: fleet.id, name: fleet.name, formation: fleet.formation,
+    id: fleet.id, name: fleet.name, formation: fleet.formation, stance: fleet.stance, priority: fleet.priority,
     shipIds: [...fleet.ships],
     destination: fleet.destination && { ...fleet.destination },
   };

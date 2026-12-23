@@ -12,8 +12,20 @@ export class LocalMatchAdapter implements MatchEndpoint {
     return this.match.getProjection(playerId);
   }
 
+  sandboxDiagnostic(id: string, reveal: boolean) {
+    return this.match.sandboxDiagnostic(id, reveal);
+  }
+
   getDevelopmentShips() {
     return this.match.getDevelopmentShips();
+  }
+
+  setSandboxRaid(active: boolean) {
+    return this.match.setSandboxRaid(active);
+  }
+
+  getSandboxLog(reveal: boolean) {
+    return this.match.getSandboxLog(reveal);
   }
 
   step() {

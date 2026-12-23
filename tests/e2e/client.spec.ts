@@ -218,9 +218,9 @@ test('selects individual and multiple ships, controls fleets and issues simulate
   await expect(selected).toHaveText('2');
   await page.keyboard.press('Escape');
   const corner = await canvasPoint(page, 901, 2114);
-  await page.mouse.move(first.x - 15, first.y - 14);
+  await page.mouse.move(first.x - 22, first.y - 28);
   await page.mouse.down();
-  await page.mouse.move(corner.x + 18, corner.y + 14, { steps: 12 });
+  await page.mouse.move(corner.x + 45, corner.y + 45, { steps: 12 });
   await page.mouse.up();
   await expect(selected).toHaveText('10');
 
