@@ -19,7 +19,7 @@ export type RecoveryAction =
   | { kind: 'instant'; recurring: boolean; source?: string };
 
 export interface SandboxSetup {
-  readonly recovery?: { wing?: number; rally?: Point; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
+  readonly recovery?: { wing?: number; rally?: Point; home?: Point; forward?: boolean; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
@@ -66,12 +66,20 @@ function fleetTrial(label: string, description: string, corridor = false) {
   } };
 }
 
+function stagingTrial(label: string, description: string, forward = false) {
+  const trial = fleetTrial(label, description, forward);
+  return { ...trial, setup: { ...trial.setup, recovery: { ...trial.setup.recovery, forward,
+    home: { x: 980, y: 2340 }, rally: { x: 1630, y: 1740 } } } };
+}
+
 export const combatScenarios = {
+  forwardRally: stagingTrial('Forward Reinforcement Staging',
+    'Disable two members, use Instant once twice and resume. Move the gold flag, then choose Rejoin Fleet.', true),
   fleetReintegration: fleetTrial('Fleet Reintegration', 'Disable the lead Viper. Resume at 5× and move Kestrel during its return.'),
-  reinforcementOrders: fleetTrial('Reinforcement Orders', 'Disable a member. Switch Kestrel’s mode in Fleet commands during repair or flight.'),
+  reinforcementOrders: stagingTrial('Reinforcement Orders', 'Disable a member and compare Rejoin Fleet, the gold fleet flag and the mint home flag.'),
   fleetLoss: fleetTrial('Complete Fleet Loss', 'Disable all. Watch Kestrel assemble at its flag, or issue a fresh fleet move.'),
   reinforcementRoute: fleetTrial('Blocked Reinforcement Route', 'Disable the lead Viper. Deploy threats for a detour. Close the corridor for fallback, then withdraw.', true),
-  rallyPoints: fleetTrial('Rally Point Management', 'Use Fleet commands to set both flags. Buy a fighter and an Explorer.'),
+  rallyPoints: stagingTrial('Rally Point Management', 'Choose Rally at Fleet Point. Clear the gold flag, observe the home fallback and set a replacement.'),
   recoveryUI: recoveryTrial('Recovery Interface', 'Open Recovery. Step four seconds to fill reserve. Add a relay for more capacity.',
     ['dreadnaught', 'viper', 'corvette', 'scout', 'explorer', 'battle_blob', ...guards, 'viper', 'viper'],
     { wing: 3, disabled: 6, reserveTrial: true, relay: true }),

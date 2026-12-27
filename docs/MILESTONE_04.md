@@ -160,3 +160,36 @@ Node 24.22.3, both projections, 20 Hz. Run `npx tsx tests/combat-benchmark.ts`, 
 The 200-launch median changed from 1.721 to 1.738 ms. Combat P95 changed from 3.019 to 3.414 ms. The three final isolated flight runs met 50 ms. Earlier trials had two wall-time outliers near 77.32 ms, one in mode cycling during browser testing and one in the threat workload after the suite ended. A CPU profile showed movement, targeting and visibility as the largest sampled functions. The precise spike cause remains unresolved. These short samples cannot guarantee a hard deadline.
 
 In local production Chromium WebGL at 1280 × 720, disable all 25 Mass Casualty ships, resume at 1× and sample requestAnimationFrame for five seconds after 700 ms warmup. The final closed and open samples averaged 58.6 and 54.8 frames/s respectively, with P95 frame intervals of 16.7 and 33.3 ms. An earlier open sample under concurrent load averaged 42.3 frames/s. These are browser frame opportunities on the cloud host, not a measurement of device GPU throughput.
+
+## M04.1.1 · Contextual orders and forward staging
+
+Manual tests A–G passed for M04.1. This refinement changes discovery and adds a third destination. Repair deadlines, capacity, speed, weapons, economics, the victory rule and reserve ordering remain unchanged.
+
+### Retest
+
+1. Open `?sandbox=reinforcementOrders`. Click or tap one Kestrel ship and open Fleet commands. Look for the fleet name, selection scope and current order at the top. Change modes while the lead ship repairs. Check that a move still commands only the selected ship. Recall a numbered group and try the same setting. Mixed and unassigned selections should have no contextual selector.
+2. Open `?sandbox=rallyPoints`. Clear the fleet flag. Choose Rally at Fleet Point and cancel. Verify the previous mode. Repeat and tap clear ground. Disable a member, use Instant once, resume and let the ship arrive. Clear the flag and replace it. The automatic return should stage at home during the gap and travel to the replacement. Try invalid terrain, Escape, touch cancellation and cinematic mode.
+3. Open `?sandbox=forwardRally`. Kestrel starts in Rally at Fleet Point. Use **Disable up to two**, then **Instant once** twice. Resume at 5×. The gold flag is forward and the mint flag is home. The two ships should hold near gold while their teammates stay deployed. Move the flag. Give one staged ship an individual move and choose Rejoin Fleet for the other. Check the manual move persists.
+4. Reset the forward trial, close the corridor and repeat the two repairs. Check the reason in Reinforcement diagnostics. Open the corridor to allow retry. Compare Deploy threats with Close corridor in separate runs. Keep the pickets active for sensor coverage.
+
+### Provisional behavior
+
+The first choice of fleet staging requires a valid point. Placement and mode activation are a single validated fleet-rally command with an optional stage flag. Escape, cancellation and rejected placement leave the old mode unchanged. Clearing an existing flag keeps the preference and uses the home rally until a replacement arrives. A blocked route retains the flag and retries each simulated second. Forward staging never uses a surviving fleet as its destination. Existing movement missions allow local fire without pursuing incidental contacts. Staged ships remain active, targetable and in the roster. Direct orders release them from automation while leaving the fleet preference unchanged.
+
+[Contextual controls](playtest/forwardControls.jpg) · [Staged ships](playtest/forwardAssembly.jpg) · [Temporary fallback](playtest/forwardFallback.jpg) · [Required placement](playtest/forwardPlacement.jpg)
+
+The contextual panel resolves the active roster or common membership of the selected friendly ships on the latest projection. The membership edit target stays separate. No reinforcement command carries a temporary selection. The strict protocol accepts only `rejoin`, `fleet` and `home`. Owner checks and navigation validation apply to the combined placement command. Eligible returns retain the same active contract IDs throughout staging. At map edges the preferred formation slot may fall outside navigable space or overlap another ship. In that case the controller uses the existing bounded assembly search and keeps the chosen position until another review is needed.
+
+### M04.1.1 measurements
+
+Run `npx tsx tests/reinforcement-benchmark.ts` on Node 24.22.3. Each workload includes both projections, ten fleets, 100 simultaneous returns and 400 measured ticks. The mixed case assigns all three modes across fleets. The relocation case stages all returning members and moves each flag every 60 ticks near a known threat. The table uses the median of three per-run medians and P95 values, the maximum wall time and the mean number of candidate plans per tick.
+
+| Workload | Median ms | P95 ms | Worst ms | Plans/tick |
+| --- | ---: | ---: | ---: | ---: |
+| Rejoin | 1.475 | 5.471 | 51.259 | 2.107 |
+| Rejoin with threat | 1.666 | 4.008 | 25.388 | 2.092 |
+| Mode changes | 1.920 | 4.828 | 62.457 | 4.060 |
+| Three modes with threat | 1.479 | 3.752 | 40.078 | 1.010 |
+| Forward relocation with threat | 1.751 | 3.864 | 9.905 | 2.777 |
+
+The 50 ms spikes recurred. The run maxima in table order were 51.259 / 14.448 / 62.457 / 40.078 / 9.905 ms, then 32.083 / 20.269 / 15.317 / 8.617 / 8.132 ms, then 34.283 / 25.388 / 11.556 / 18.533 / 8.499 ms. The first two over-budget workloads were the original rejoin and alternating home/rejoin trials. Neither spike was on the launch tick. The worst simultaneous launch took 34.283 ms. A preliminary run before the boundary spacing adjustment peaked at 30.846 ms. No specific cause can be inferred from these wall times. The new mixed and relocation trials stayed inside budget across these samples.

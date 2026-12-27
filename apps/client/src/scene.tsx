@@ -132,14 +132,20 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
           session.current.combatEffects, tickRate, universeTick / tickRate +
           (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000));
-        const flag = currentActions.current.marker;
-        if (flag) {
+        const { marker, trainingFlags } = currentActions.current;
+        const flags = trainingFlags ? [trainingFlags.home, trainingFlags.fleet] : [marker];
+        for (const flag of flags) {
+          if (!flag) continue;
           const p = camera.screen(flag, width, height);
           if (p.visible) {
             effectsContext.save();
             effectsContext.translate(p.x, p.y);
-            effectsContext.strokeStyle = '#70ffe1';
-            effectsContext.fillStyle = '#70ffe1';
+            const forward = flag === trainingFlags?.fleet;
+            effectsContext.strokeStyle = effectsContext.fillStyle = forward ? '#ffd27e' : '#70ffe1';
+            if (trainingFlags) {
+              effectsContext.font = 'bold 12px system-ui';
+              effectsContext.fillText(forward ? 'Fleet point' : 'Home rally', 7, -37);
+            }
             effectsContext.lineWidth = 2;
             effectsContext.beginPath();
             effectsContext.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2);

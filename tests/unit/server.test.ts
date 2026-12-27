@@ -354,11 +354,14 @@ it('keeps fleet instructions, rally flags and return paths private over two live
     const fleetId = 'a-fleet-1';
     const target = { x: 1265, y: 1630 };
     await submit('b', { type: 'fleet-rally', fleetId, target }, false);
+    await submit('b', { type: 'reinforcement', fleetId, mode: 'fleet' }, false);
+    await submit('a', { type: 'reinforcement', fleetId, mode: 'fleet' }, false);
     await submit('a', { type: 'home-rally', target: { x: 600, y: 2000 } }, false);
     for (let tick = 1; tick <= 405; tick++) {
       if (tick === 1) await submit('a', { type: 'fleet-rally', fleetId, target }, true);
       if (tick === 2) await submit('a', { type: 'home-rally', target }, true);
       if (tick === 3) await submit('a', { type: 'reinforcement', fleetId, mode: 'home' }, true);
+      if (tick === 404) await submit('a', { type: 'reinforcement', fleetId, mode: 'fleet' }, true);
       if (tick === 402) await submit('a', { type: 'reinforcement', fleetId, mode: 'rejoin' }, true);
       const snapshots = clients.map(client => nextMessage<PlayerProjection>(client, PROJECTION_MESSAGE));
       room.step();
@@ -370,7 +373,7 @@ it('keeps fleet instructions, rally flags and return paths private over two live
           expect(state.homeRally).not.toEqual(target);
           expect(state.reinforcements).toEqual([]);
           expect(state.recovery).toEqual([]);
-        } else if (tick >= 400) expect(state.reinforcements[0]?.state).toBe(tick < 402 ? 'Home rally' : 'Joining');
+        } else if (tick >= 400) expect(state.reinforcements[0]?.state).toBe(tick < 402 ? 'Home rally' : tick < 404 ? 'Joining' : 'Fleet rally');
       }
     }
   } finally {

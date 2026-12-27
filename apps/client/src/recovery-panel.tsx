@@ -33,10 +33,19 @@ export function RecoveryPanel({ session, selection, units }: {
     </fieldset>
     {view.fleets.length > 0 && <>
       <button disabled={!active.length} onClick={() => trial([active[0]!.id])}>Disable lead ship</button>
+      <button disabled={!active.some(s => view.fleets[0]!.shipIds.includes(s.id))}
+        onClick={() => trial(active.filter(s => view.fleets[0]!.shipIds.includes(s.id)).slice(0,2).map(s => s.id))}>
+        Disable up to two · {view.fleets[0]!.name}
+      </button>
       <details><summary>Reinforcement diagnostics</summary>
         <p>Homeworld flag · {Math.round(view.homeRally.x)}, {Math.round(view.homeRally.y)}</p>
-        {view.fleets.map(f => <p key={f.id}>{f.name} · {f.mode} · {f.shipIds.join(', ')} · Rally {f.rally ? Math.round(f.rally.x) + ', ' + Math.round(f.rally.y) : 'home'}</p>)}
-        {view.reinforcements.map(j => <p key={j.shipId}>{j.shipId} · {j.state} {j.destination && Math.round(j.destination.x) + ', ' + Math.round(j.destination.y)} · {j.reason}</p>)}
+        {view.fleets.map(f => <div key={f.id}>
+          <strong>{f.name} · {f.mode === 'fleet' ? 'Rally at Fleet Point' : f.mode === 'home' ? 'Rally at Homeworld' : 'Rejoin Fleet'}</strong>
+          <p>Intended · {f.mode === 'home' ? 'Homeworld' : f.mode === 'rejoin' ? 'Active fleet' : 'Fleet flag'} · Fleet flag {f.rally ? Math.round(f.rally.x) + ', ' + Math.round(f.rally.y) : 'unavailable'}</p>
+          {active.filter(s => f.shipIds.includes(s.id) && !view.reinforcements.some(j => j.shipId === s.id))
+            .map(s => <p key={s.id}>{s.id} · Manual / established</p>)}
+        </div>)}
+        {view.reinforcements.map(j => <p key={j.shipId}>{j.shipId} · Automatic · {j.state} · {active.find(s => s.id === j.shipId)?.moving ? 'Traveling' : 'Waiting'}  {j.destination && Math.round(j.destination.x) + ', ' + Math.round(j.destination.y)} · {j.reason}</p>)}
       </details>
     </>}
     <small>Stored charges {view.storedRepairs.length} · Paused actions step one tick</small>

@@ -1,4 +1,4 @@
-# Star Realms RTS | Milestone 04.1
+# Star Realms RTS | Milestone 04.1.1
 Private fan prototype. Ships now recover automatically at home and share a capacity gate with new deployments. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
 
 Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_04.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
@@ -39,7 +39,7 @@ See [Milestone 02 economy rules](docs/MILESTONE_02.md) for the prototype deck, t
 
 ## Combat playtest
 
-Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers eleven recovery trials and twelve repeatable combat engagements, including four [M03.4 combat trials](docs/MILESTONE_03_4.md). Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
+Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers twelve recovery trials and twelve repeatable combat engagements, including four [M03.4 combat trials](docs/MILESTONE_03_4.md). Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
 
 ## Recovery playtest
 
@@ -89,3 +89,9 @@ npm run test:e2e
 - The room assigns two seats. After a departure it closes to new joins, which prevents another session from inheriting a prior player's projection. Private lobby access and reconnection are future milestone work.
 - The inherited balance copy inside the unit database lacks fields from the standalone balance file. Validation uses the standalone file. The catalog contains 50 designs including Command Relay, while the roadmap's “Core roster” wording leaves the counting convention open. The 80-card total comes from the 46 finite market designs.
 - Blob World has a blank printed-defense field and a provisional hull of 7. Legacy weapon ranges and prose effects, including Junkyard's superseded scrap text, remain design inputs.
+
+### M04.1.1 · Forward staging
+
+Select a member and open **Fleet commands**. Change the whole fleet’s reinforcement setting at the top while preserving individual movement selection. Rejoin Fleet follows active members, Rally at Fleet Point holds at the forward flag, and Rally at Homeworld waits at home. New staging orders require a flag. Cancel placement to keep the previous setting.
+
+On the running client try `?sandbox=reinforcementOrders`, `?sandbox=rallyPoints` and `?sandbox=forwardRally`. In the forward trial disable two members, use Instant once twice and resume at 5×. Compare the gold fleet point and mint home flag. See the [manual checklist](docs/MILESTONE_04.md#retest).

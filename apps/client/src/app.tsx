@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
+import { reinforcementMode, FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
 import type { Formation, Point, Stance, TargetPriority, CombatOrder } from '@star-realms/protocol';
 import { combatScenarios, getBattlefield, loadCatalog } from '@star-realms/simulation';
 import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
@@ -50,15 +50,16 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const inspectedEnemy = scenario && inspectedEnemyId
     ? session.ships.find(ship => ship.id === inspectedEnemyId && ship.owner !== view.playerId) : undefined;
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [fleetId, setFleetId] = useState(view.fleets[0]?.id ?? '');
+  const [managedId, setManagedId] = useState('');
+  const [initialFleet, setInitialFleet] = useState(view.fleets[0]?.id);
+  const [stageOnPlacement, setStageOnPlacement] = useState(false);
   const [homeSelected, setHomeSelected] = useState(false);
   const [rallyFleet, setRallyFleet] = useState('');
-  function place(id = '') {
+  function place(id = '', stage = false) {
+    setStageOnPlacement(stage);
     setRallyFleet(id);
+    if (!id) select([], false);
     setHomeSelected(!id);
-    setActiveFleetId(id);
-    setInspectedEnemyId(null);
-    setSelectedIds([]);
     setNotice('');
     setTouchMode('rally');
     setPanel(null);
@@ -72,12 +73,21 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const [developmentVisibility, setDevelopmentVisibility] = useState(stress);
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches);
   const activeFleet = view.fleets.find(fleet => fleet.id === activeFleetId);
-  const referenceFleet = view.fleets.find(fleet => fleet.id === fleetId);
   const requestedSelection = useMemo(() => new Set(activeFleet?.shipIds ?? selectedIds), [activeFleet, selectedIds]);
   const friendly = view.ships.filter(ship => ship.owner === view.playerId);
   const selectedShips = friendly.filter(ship => requestedSelection.has(ship.id));
   const actualSelection = selectedShips.map(ship => ship.id);
   const selected = new Set(inspectedEnemy ? [inspectedEnemy.id] : actualSelection);
+  // Inferred membership only scopes reinforcement settings. Movement uses activeFleet or actualSelection.
+  const contextFleet = activeFleet ?? view.fleets.find(f => actualSelection.length
+    ? actualSelection.every(id => f.shipIds.includes(id)) : f.id === initialFleet);
+  // Keep the explicit membership edit target separate from the contextual controls.
+  const managed = view.fleets.find(f => f.id === managedId);
+  const fleetId = contextFleet?.id ?? '';
+  useEffect(() => {
+    if (panel === 'fleet' && fleetId) document.getElementById('hud-panel')?.scrollTo(0, 0);
+  }, [fleetId, panel, activeFleetId]);
+  const stagingTrial = scenario === 'forwardRally' || scenario === 'reinforcementOrders' || scenario === 'rallyPoints';
   const stance = activeFleet?.stance ?? selectedShips[0]?.stance ?? 'defensive';
   const priority = activeFleet?.priority ?? selectedShips[0]?.priority ?? 'balanced';
   const [notice, setNotice] = useState('');
@@ -94,6 +104,8 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   function select(ids: readonly string[], additive: boolean) {
     setInspectedEnemyId(null);
     setHomeSelected(false);
+    setInitialFleet(undefined);
+    if (!ids.length && !additive) setManagedId('');
     setActiveFleetId('');
     if (!additive) { setSelectedIds(ids); return; }
     const next = new Set(actualSelection);
@@ -111,7 +123,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
 
   function move(target: Point, targetId?: string) {
     if (touchMode === 'rally' && !cinematic) {
-      session.enqueue(rallyFleet ? { type: 'fleet-rally', fleetId: rallyFleet, target } : { type: 'home-rally', target });
+      session.enqueue(rallyFleet ? { type: 'fleet-rally', fleetId: rallyFleet, target, ...(stageOnPlacement ? { stage: true as const } : {}) } : { type: 'home-rally', target });
       setNotice('');
       setTouchMode('pan');
       return;
@@ -161,7 +173,9 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
       setHomeSelected(true);
       setPanel('fleet');
     },
-    marker: cinematic ? null : homeSelected ? view.homeRally : activeFleet?.rally ?? null,
+    marker: cinematic ? null : homeSelected ? view.homeRally : contextFleet?.rally ?? null,
+    trainingFlags: !cinematic && stagingTrial
+      ? { home: view.homeRally, fleet: (contextFleet ?? view.fleets[0])?.rally ?? null } : null,
     canInspectEnemy: scenario !== null,
     inspect: id => {
       if (cinematic || !scenario) return;
@@ -216,11 +230,39 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                   <div><dt>Match time</dt><dd>{timeLabel(view.tick / view.tickRate)}</dd></div>
                 </dl>
               </header>
-              {touchMode === 'rally' && <button className="cancel-rally" onClick={cancel}>Cancel rally placement</button>}
+              {touchMode === 'rally' && <div className="cancel-rally">
+                {stageOnPlacement && <span role="status">Fleet rally point required. Tap open ground to set it and enable staging.</span>}
+                <button onClick={cancel}>Cancel rally placement</button>
+              </div>}
               <HudTools active={panel} onChange={setPanel} badge={view.recovery.filter(j => j.state !== 'pending').length}>
                 {panel === 'recovery' && <RecoveryRoster view={view} units={units} camera={camera} />}
                 {panel === 'fleet' && (
                   <>
+                    {contextFleet && <section className="command-section dispatch" aria-label="Fleet reinforcements">
+                      <strong>{contextFleet.name} · Reinforcements</strong>
+                      {actualSelection.length > 0 && actualSelection.length < contextFleet.shipIds.length &&
+                        <small>{actualSelection.length} selected · Settings apply to the entire fleet</small>}
+                      <select aria-label="Reinforcement mode" value={contextFleet.mode} onChange={event => {
+                        const result = reinforcementMode.safeParse(event.target.value);
+                        if (!result.success) return;
+                        if (result.data === 'fleet' && !contextFleet.rally) place(contextFleet.id, true);
+                        else session.enqueue({ type: 'reinforcement', fleetId: contextFleet.id, mode: result.data });
+                      }}>
+                        <option value="rejoin">Rejoin Fleet</option>
+                        <option value="fleet">Rally at Fleet Point</option>
+                        <option value="home">Rally at Homeworld</option>
+                      </select>
+                      <small>{contextFleet.mode === 'fleet' ? contextFleet.rally ?
+                        'Recovered ships wait at this fleet’s rally point.' :
+                        'Fleet point unavailable. Using home until a replacement is set.' :
+                        contextFleet.mode === 'home' ? 'Recovered ships wait at the homeworld rally point.' :
+                        'Recovered ships return to their active fleet.'}</small>
+                      <div className="dispatch-actions">
+                        <button onClick={() => place(contextFleet.id)}>Set Fleet Rally Point</button>
+                        {contextFleet.rally && <button onClick={() =>
+                          session.enqueue({ type: 'clear-rally', fleetId: contextFleet.id })}>Clear Fleet Rally Point</button>}
+                      </div>
+                    </section>}
                     <section className="command-section" aria-label="Selection">
                       <h3>{activeFleet?.name ?? 'Selection'}</h3>
                       <p className="muted">
@@ -311,30 +353,23 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                         const id = event.target.value;
                         setInspectedEnemyId(null);
                         setHomeSelected(false);
-                        setFleetId(id);
+                        setInitialFleet(undefined);
+                        setManagedId(id);
                         setActiveFleetId(id);
                         setSelectedIds([]);
                       }}>
                         <option value="">Choose a fleet</option>
                         {view.fleets.map(fleet => <option key={fleet.id} value={fleet.id}>{fleet.name} ({fleet.shipIds.length})</option>)}
                       </select>
-                      {referenceFleet && <>
-                        <label>Reinforcements
-                          <select aria-label="Reinforcement mode" value={referenceFleet.mode} onChange={event =>
-                            session.enqueue({ type: 'reinforcement', fleetId, mode: event.target.value === 'home' ? 'home' : 'rejoin' })}>
-                            <option value="rejoin">Rejoin Fleet</option>
-                            <option value="home">Rally at Homeworld</option>
-                          </select>
-                        </label>
-                        <div className="button-pair">
-                          <button onClick={() => place(fleetId)}>Set Fleet Rally Point</button>
-                          <button disabled={!referenceFleet.rally} onClick={() => session.enqueue({ type: 'clear-rally', fleetId })}>Clear Fleet Rally Point</button>
-                        </div>
+                      {managed && managed !== contextFleet && actualSelection.length > 0 &&
+                        <button onClick={() => session.enqueue({ type: 'fleet-members', action: 'add',
+                          fleetId: managed.id, shipIds: actualSelection })}>Add selected to {managed.name}</button>}
+                      {contextFleet && <>
                         <button onClick={() => {
                           session.enqueue({ type: 'disband', fleetId });
-                          setFleetId('');
+                          setManagedId('');
                           select([], false);
-                        }}>Disband {referenceFleet.name}</button>
+                        }}>Disband {contextFleet.name}</button>
                       </>}
                       <form className="fleet-form" onSubmit={event => {
                         event.preventDefault();
@@ -346,12 +381,13 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                         <input aria-label="New fleet name" placeholder="New fleet name" maxLength={32} value={fleetName} onChange={event => setFleetName(event.target.value)} />
                         <button disabled={!selectedShips.length || !fleetName.trim()}>Create</button>
                       </form>
-                      {referenceFleet && (
+                      {contextFleet && (
                         <div className="button-pair">
-                          <button disabled={!referenceFleet.shipIds.length} onClick={() => {
+                          <button disabled={!contextFleet.shipIds.length} onClick={() => {
                             setInspectedEnemyId(null);
                             setHomeSelected(false);
-                            setActiveFleetId(referenceFleet.id);
+                            setManagedId(contextFleet.id);
+                            setActiveFleetId(contextFleet.id);
                           }}>Select fleet</button>
                           <button disabled={!selectedShips.length} onClick={() => {
                             session.enqueue({ type: 'fleet-members', action: 'add', fleetId, shipIds: [...actualSelection] });

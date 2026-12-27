@@ -9,6 +9,7 @@ export interface FieldActions {
   touchMode: TouchMode;
   home(): void;
   marker: Point | null;
+  trainingFlags: { home: Point; fleet: Point | null } | null;
   inspect(shipId: string): void;
   canInspectEnemy: boolean;
   select(ids: readonly string[], additive: boolean): void;

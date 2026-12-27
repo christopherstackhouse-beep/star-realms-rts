@@ -6,7 +6,7 @@ const catalog = { ...data, balance: { ...data.balance, starting_capacity: 200 } 
 const ships = Array.from({ length: 200 }, (_, i) => ({
   owner: 'a' as const, unitId: 'viper', x: 1900 + 50*(i%10), y: 1450 + 54*Math.floor(i/10),
 }));
-function run(change: boolean, threats: boolean) {
+function run(change: boolean, threats: boolean, staging?: 'mixed' | 'relocate') {
   const m = new Match({ catalog, matchId: 'flight', seed: 41, sandbox: { recovery: {},
     ships: threats ? [...ships, { owner: 'a', unitId: 'viper', x: 1230, y: 2000, stance: 'hold' },
       { owner: 'b', unitId: 'viper', x: 1490, y: 2000, stance: 'hold' }] : ships } });
@@ -24,6 +24,11 @@ function run(change: boolean, threats: boolean) {
     m.step();
     issue({ type: 'fleet-rally', fleetId, target: { x: 1100, y: 1200 + i*125 } });
     m.step();
+    if (staging) {
+      const mode = staging === 'mixed' ? (['rejoin', 'home', 'fleet'] as const)[i%3]! : 'fleet';
+      issue({ type: 'reinforcement', fleetId, mode });
+      m.step();
+    }
   }
   m.sandboxRecovery({ kind: 'disable', ids: ids.filter((_,i) => i%2 === 0) });
   m.step();
@@ -34,6 +39,10 @@ function run(change: boolean, threats: boolean) {
   }
   const samples: number[] = [];
   for (let i=0; i<400; i++) {
+    if (staging === 'relocate' && i%60 < 10) {
+      issue({ type: 'fleet-rally', fleetId: fleets[i%10]!,
+        target: { x: i%120 < 60 ? 1780 : 1250, y: 1250 + 155*(i%10) } });
+    }
     if (change && i%40 < 10) issue({ type: 'reinforcement', fleetId: fleets[i%10]!,
       mode: i%80 < 40 ? 'home' : 'rejoin' });
     const start = performance.now();
@@ -45,9 +54,11 @@ function run(change: boolean, threats: boolean) {
   }
   const burst = samples[0]!;
   samples.sort((a,b) => a-b);
-  console.log({ change, threats, burst, median: samples[199], p95: samples[379], worst: samples[399],
+  console.log({ change, threats, staging, burst, median: samples[199], p95: samples[379], worst: samples[399],
     searches: m.reinforcementSearches, perTick: m.reinforcementSearches/samples.length });
 }
 run(false,false);
 run(false,true);
 run(true,true);
+run(false,true,'mixed');
+run(false,true,'relocate');

@@ -398,3 +398,11 @@ kbd { color: var(--muted); margin-left: 4px; }
 .capacity-link::after { content: " ⓘ"; color: var(--accent); }
 .repair-entry { white-space: normal; }
 .hud-panel { scroll-padding-top: 52px; }
+
+.dispatch { background: #102635; border-left: 3px solid var(--accent); }
+.dispatch strong { color: var(--accent); overflow-wrap: anywhere; }
+.dispatch small { color: #c4d4e7; line-height: 1.4; }
+.dispatch-actions { display: flex; gap: 5px; }
+.dispatch-actions button { flex: 1; white-space: normal; padding: 5px; }
+.cancel-rally { text-align: center; background: #102635; border-radius: 8px; }
+.cancel-rally span { display: block; padding: 7px; color: #ffd27e; font-size: 13px; }

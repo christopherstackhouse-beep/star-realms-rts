@@ -127,13 +127,21 @@ export class Reinforcements {
       const roster = fleet ? Array.from(fleet.ships, key => this.ships.get(key)!) : [ship];
       const slot = formationSlots(roster, fleet?.formation ?? 'balanced')[roster.indexOf(ship)]!;
       const place = (p: Point) => {
-        if (p === this.home || p === job.assembly) {
-          if (job.state === 'Home rally' && job.destination) return job.destination;
-          const reserved = Array.from(this.travel, ([key, entry]) => key !== id && entry.state === 'Home rally' ?
+        const offset = clampPoint({ x: p.x + slot.x*Math.cos(angle) - slot.y*Math.sin(angle),
+          y: p.y + slot.y*Math.cos(angle) + slot.x*Math.sin(angle) }, this.field, ship.radius);
+        const staging = fleet?.mode === 'fleet' && p === fleet.rally;
+        if (p === this.home || p === job.assembly || staging) {
+          const state = staging ? 'Fleet rally' : 'Home rally';
+          if (job.state === state && job.destination) return job.destination;
+          const reserved = Array.from(this.travel, ([key, entry]) => key !== id && entry.state === state ?
             entry.destination : null);
           for (const other of this.ships.values()) {
             if (other.owner === ship.owner && other.id !== id && other.combat.disabledAt === null &&
                 !this.travel.has(other.id) && !other.route.length) reserved.push(other.position);
+          }
+          // Keep the preferred formation slot unless terrain or clamping crowds it.
+          if (staging && validRally(this.field, offset) && reserved.every(q => !q || distance(q, offset) > 32)) {
+            return offset;
           }
           for (let i = 0; i < 256; i++) {
             const r = 52 * Math.sqrt(i);
@@ -141,13 +149,11 @@ export class Reinforcements {
             if (validRally(this.field, point) && reserved.every(q => !q || distance(q, point) > 48)) return point;
           }
         }
-        const offset = clampPoint({ x: p.x + slot.x*Math.cos(angle) - slot.y*Math.sin(angle),
-          y: p.y + slot.y*Math.cos(angle) + slot.x*Math.sin(angle) }, this.field, ship.radius);
         return clearSegment(offset, offset, this.field.obstacles, ship.radius + 3) ? offset : p;
       };
       const attempts: [Point, string][] = [];
       if (center) attempts.push([center, 'Joining']);
-      if (fleet?.mode === 'rejoin' && fleet.rally) attempts.push([fleet.rally, 'Fleet rally']);
+      if (fleet?.rally && fleet.mode !== 'home') attempts.push([fleet.rally, 'Fleet rally']);
       attempts.push([job.assembly ?? this.home, 'Home rally']);
       job.review = tick + 20;
       let assigned = false;
@@ -189,7 +195,8 @@ export class Reinforcements {
         const route = safePath(ship, goal, this.field, contacts);
         if (!route) continue;
         job.state = state;
-        job.reason = state !== attempts[0]![1] ? 'Route blocked · retrying' :
+        job.reason = fleet?.mode === 'fleet' && !fleet.rally ? 'Fleet point unavailable · using home' :
+          state !== attempts[0]![1] ? 'Route blocked · retrying' :
           route.length > 1 ? 'Taking a detour' : !lead && fleet?.mode === 'rejoin' && !center ? 'No established members' : '';
         job.destination = goal;
         ship.route = close ? [] : route;

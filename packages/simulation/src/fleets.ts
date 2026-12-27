@@ -12,7 +12,7 @@ export interface Fleet {
   stance: Stance;
   priority: TargetPriority;
   readonly ships: Set<string>;
-  mode: 'rejoin' | 'home';
+  mode: FleetProjection['mode'];
   rally: Point | null;
   destination: Point | null;
 }

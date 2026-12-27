@@ -112,11 +112,11 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
         <button onClick={restart}>Reset scenario</button>
         <button aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>Combat event log</button>
       </div>
-      {scenario === 'reinforcementRoute' && <button disabled={raidActive} onClick={() => {
+      {(scenario === 'reinforcementRoute' || scenario === 'forwardRally') && <button disabled={raidActive} onClick={() => {
         session.recoveryAction({ kind: 'blockade', enabled: !blocked });
         setBlocked(!blocked);
       }}>{blocked ? 'Open corridor' : 'Close corridor'}</button>}
-      {scenario === 'reinforcementRoute' && <button disabled={blocked} onClick={() => {
+      {(scenario === 'reinforcementRoute' || scenario === 'forwardRally') && <button disabled={blocked} onClick={() => {
         if (session.setSandboxRaid(!raidActive)) {
           setRaidActive(!raidActive);
           if (paused) session.advanceSecond();

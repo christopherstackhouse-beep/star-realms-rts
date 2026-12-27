@@ -27,6 +27,7 @@ const shipIds = z.array(entityId).min(1).max(256);
 const formation = z.enum(FORMATIONS);
 const point = z.strictObject({ x: z.number(), y: z.number() });
 const fleetId = entityId;
+export const reinforcementMode = z.enum(['rejoin', 'fleet', 'home']);
 
 const combatOrder = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('attack'), targetId: entityId }),
@@ -53,11 +54,11 @@ export const commandSchema = z.strictObject({
     z.strictObject({ type: z.literal('purchase'), offerId: entityId }),
     z.strictObject({ type: z.literal('trade'), shipIds, enabled: z.boolean() }),
     z.strictObject({ type: z.literal('move'), target: point, shipIds, formation }),
-    z.strictObject({ type: z.literal('reinforcement'), fleetId, mode: z.enum(['rejoin', 'home']) }),
+    z.strictObject({ type: z.literal('reinforcement'), fleetId, mode: reinforcementMode }),
     z.strictObject({ type: z.literal('disband'), fleetId }),
     z.strictObject({ type: z.literal('home-rally'), target: point }),
     z.strictObject({ type: z.literal('reset-rally') }),
-    z.strictObject({ type: z.literal('fleet-rally'), fleetId, target: point }),
+    z.strictObject({ type: z.literal('fleet-rally'), fleetId, target: point, stage: z.literal(true).optional() }),
     z.strictObject({ type: z.literal('clear-rally'), fleetId }),
     z.strictObject({ type: z.literal('move-fleet'), target: point, fleetId }),
     z.strictObject({ type: z.literal('create-fleet'), name: z.string().trim().min(1).max(32), shipIds, formation }),
@@ -137,7 +138,7 @@ export interface CombatEffect {
 }
 
 export interface FleetProjection {
-  readonly mode: 'rejoin' | 'home';
+  readonly mode: z.infer<typeof reinforcementMode>;
   readonly rally: Point | null;
   readonly id: string;
   readonly name: string;

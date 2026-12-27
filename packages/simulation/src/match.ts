@@ -109,7 +109,12 @@ export class Match implements MatchEndpoint {
       if (trial.wing) {
         this.applyOrder('a', { type: 'create-fleet', name: 'Kestrel', formation: 'wedge',
           shipIds: this.ships.slice(0, trial.wing).map(s => s.id) });
-        if (trial.rally) player.fleets.get('a-fleet-1')!.rally = { ...trial.rally };
+        if (trial.home) player.returns.custom = { ...trial.home };
+        if (trial.rally) {
+          const fleet = player.fleets.get('a-fleet-1')!;
+          fleet.rally = { ...trial.rally };
+          if (trial.forward) fleet.mode = 'fleet';
+        }
       }
       if (trial.relay) player.recovery.setSource('relay', options.catalog.balance.command_relay_capacity, 0);
       if (trial.reserveTrial) {
@@ -316,6 +321,8 @@ export class Match implements MatchEndpoint {
       return 'not-trade-capable';
     }
     if ('fleetId' in order && !player.fleets.has(order.fleetId)) return 'invalid-fleet';
+    if (order.type === 'reinforcement' && order.mode === 'fleet' &&
+        !player.fleets.get(order.fleetId)!.rally) return 'invalid-target';
     if (order.type === 'move-fleet' &&
         !player.fleets.get(order.fleetId)!.ships.size) return 'invalid-ships';
     const spatialOrder = order.type === 'combat' ? order.order : order;
@@ -374,7 +381,8 @@ export class Match implements MatchEndpoint {
       case 'fleet-rally':
       case 'clear-rally':
         fleet!.rally = order.type === 'fleet-rally' ? order.target : null;
-        player.returns.refresh(fleet);
+        if (order.type === 'fleet-rally' && order.stage) fleet!.mode = 'fleet';
+        if (fleet!.mode !== 'home') player.returns.refresh(fleet);
         break;
       case 'reinforcement':
         fleet!.mode = order.mode;

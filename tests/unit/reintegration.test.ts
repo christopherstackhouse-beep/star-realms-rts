@@ -248,3 +248,126 @@ it('keeps rally slots separated after a wipe and returns to home fallback on cle
   expect(new Set(returned.ships.map(s => s.x + ',' + s.y)).size).toBe(4);
   expect(returned.ships.every(s => s.x < 1200)).toBe(true);
 });
+
+const forward = () => fixture(combatScenarios.forwardRally.setup);
+function switchMode(m: Match, mode: 'home' | 'fleet' | 'rejoin') {
+  return order(m, { type: 'reinforcement', fleetId, mode });
+}
+
+it('stages two active contracts physically and leaves the established formation alone', () => {
+  const m = forward();
+  const before = view(m);
+  expect(before.fleets[0]!.mode).toBe('fleet');
+  lose(m, [id, 'a-sandbox-2']);
+  repair(m);
+  const launched = repair(m);
+  expect(launched.ships.slice(0,2).every(s => s.x < 1100)).toBe(true);
+  expect(launched.reinforcements.map(j => j.state)).toEqual(['Fleet rally','Fleet rally']);
+  const staged = step(m, 400);
+  expect(staged.activeCapacity).toBe(before.activeCapacity);
+  expect(staged.recovery).toHaveLength(0);
+  expect(staged.fleets).toEqual(before.fleets);
+  expect(staged.ships.slice(2)).toEqual(before.ships.slice(2));
+  expect(staged.ships.slice(0,2).every(s => s.x > 1500 && s.x < 1800 && !s.moving)).toBe(true);
+  expect(staged.ships[0]!.x).not.toBe(staged.ships[1]!.x);
+  expect(step(m, 600).ships).toEqual(staged.ships);
+  expect(m.reinforcementSearches).toBe(2);
+});
+
+it('supports every directional change without recalling established or manually released ships', () => {
+  const m = forward();
+  const initial = view(m).ships.slice(1);
+  lose(m);
+  repair(m);
+  step(m, 320);
+  for (const [mode, state] of [
+    ['home','Home rally'], ['rejoin','Joining'], ['fleet','Fleet rally'],
+    ['rejoin','Joining'], ['home','Home rally'], ['fleet','Fleet rally'],
+  ] as const) {
+    expect(switchMode(m, mode).reinforcements[0]?.state).toBe(state);
+    expect(step(m, 10).ships.slice(1)).toEqual(initial);
+  }
+  order(m, { type: 'move', shipIds: [id], formation: 'spread', target });
+  expect(view(m).fleets[0]!.mode).toBe('fleet');
+  order(m, { type: 'fleet-rally', fleetId, target: { x: 1100, y: 2100 } });
+  switchMode(m, 'home');
+  expect(step(m, 450).reinforcements).toEqual([]);
+  expect(member(m).x).toBeCloseTo(target.x);
+  expect(member(m).y).toBeCloseTo(target.y);
+});
+
+it('requires a valid first flag, preserves preference on removal and relocates only automatic ships', () => {
+  const m = fixture();
+  order(m, { type: 'clear-rally', fleetId });
+  expect(send(m, { type: 'reinforcement', fleetId, mode: 'fleet' }).accepted).toBe(false);
+  expect(m.submit('a', { playerId: 'a', matchId: 'flight', tick: view(m).tick, sequence: view(m).own.nextSequence,
+    payload: { type: 'reinforcement', fleetId, mode: 'unknown' } })).toEqual({ accepted: false, reason: 'malformed' });
+  expect(send(m, { type: 'fleet-rally', fleetId, target: { x: 600,y: 2000 }, stage: true }).accepted).toBe(false);
+  expect(view(m).fleets[0]!.mode).toBe('rejoin');
+  lose(m);
+  order(m, { type: 'fleet-rally', fleetId, target, stage: true });
+  expect(repair(m).reinforcements[0]?.state).toBe('Fleet rally');
+  step(m, 70);
+  const cleared = order(m, { type: 'clear-rally', fleetId });
+  expect(cleared.fleets[0]).toMatchObject({ mode: 'fleet', rally: null });
+  expect(cleared.reinforcements[0]?.state).toBe('Home rally');
+  step(m, 200);
+  order(m, { type: 'fleet-rally', fleetId, target });
+  expect(step(m, 350).ships[0]!.y).toBeLessThan(1400);
+  order(m, { type: 'fleet-rally', fleetId, target: { x: 1450, y: 2410 } });
+  expect(step(m, 400).ships[0]!.y).toBeGreaterThan(2300);
+  switchMode(m, 'home');
+  const home = step(m, 400).ships[0];
+  order(m, { type: 'clear-rally', fleetId });
+  expect(step(m, 100).ships[0]).toEqual(home);
+});
+
+it('uses the latest mode in reserve and keeps the flag after a wipe', () => {
+  const m = fixture(combatScenarios.recoveryUI.setup);
+  step(m, 81);
+  order(m, { type: 'fleet-rally', fleetId, target });
+  switchMode(m, 'fleet');
+  m.sandboxRecovery({ kind: 'relay', enabled: true });
+  expect(step(m).reinforcements.find(j => j.shipId === id)?.state).toBe('Fleet rally');
+  const wiped = forward();
+  lose(wiped, [...view(wiped).fleets[0]!.shipIds]);
+  expect(repair(wiped).reinforcements[0]?.state).toBe('Fleet rally');
+});
+
+it('falls back and retries the fleet flag after a blockade with identical replay', () => {
+  const m = forward();
+  m.sandboxRecovery({ kind: 'blockade', enabled: true });
+  lose(m);
+  repair(m);
+  expect(step(m, 100).reinforcements[0]?.state).toBe('Home rally');
+  m.sandboxRecovery({ kind: 'blockade', enabled: false });
+  expect(step(m, 21).reinforcements[0]?.state).toBe('Fleet rally');
+  order(m, { type: 'fleet-rally', fleetId, target });
+  switchMode(m, 'home');
+  switchMode(m, 'fleet');
+  step(m, 400);
+  const replay = m.getReplay();
+  const copy = forward();
+  for (let i=0; i<replay.tick; i++) {
+    for (const c of replay.commands) if (c.acceptedAtTick === i) copy.submit('a', c.command);
+    for (const c of replay.sandboxRecovery) if (c.tick === i) copy.sandboxRecovery(c.action);
+    copy.step();
+  }
+  expect(view(copy)).toEqual(view(m));
+  expect(member(m).y).toBeLessThan(1400);
+});
+
+it('keeps staging slots distinct when the wedge would run off a corner', () => {
+  const m = forward();
+  order(m, { type: 'fleet-rally', fleetId, target: { x: 30, y: 30 } });
+  const roster = view(m).fleets[0]!.shipIds;
+  lose(m, [...roster]);
+  for (let i = 0; i < roster.length; i++) repair(m);
+  const slots = view(m).reinforcements.map(j => j.destination!);
+  expect(slots).toHaveLength(4);
+  for (const [i, p] of slots.entries()) {
+    expect(p.x).toBeGreaterThanOrEqual(30);
+    expect(p.y).toBeGreaterThanOrEqual(30);
+    for (const q of slots.slice(i + 1)) expect(Math.hypot(q.x-p.x, q.y-p.y)).toBeGreaterThan(32);
+  }
+});
