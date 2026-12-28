@@ -3,8 +3,8 @@
 ## Increments
 
 - **04.0 (accepted)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
-- **04.1 (current)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
-- **04.2 (planned)** will add disablement visuals, audio and final acceptance. A damaged hull and debris drift briefly and decelerate, then persist through repair and reserve until launch. Wreckage cannot block movement or take damage. Friends can inspect recovery. Enemies within sensor range can identify the wreck but cannot see timers. No salvage.
+- **04.1 through 04.1.2 (accepted)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
+- **04.2.0 (current)** adds persistent damaged hulls, inspection and sensor filtering. Later increments cover cinematic effects, audio, advisor announcements and final profiling.
 
 Relay construction and other infrastructure gameplay remain outside this increment.
 
@@ -221,3 +221,99 @@ Ticks over 50 ms by zero-based sample index
 - Flag relocation, run 3, sample 144 at 62.421 ms
 
 Order changes added zero searches in the paired threat runs. Physical flag edits still request route reviews. The intermittent spike remains unexplained. These samples do not guarantee a hard deadline.
+
+## Persistent wreckage
+
+M04.2.0 keeps repair timers, acquisition rules, capacity and reinforcements unchanged. The damaged hull appears when a ship becomes disabled. Repair completion leaves the hull intact until a real launch succeeds, including after instant repair. A second loss starts a new occurrence at its own position. Purchases have no loss to display. Same-tick successful recovery creates no persistent frame.
+
+The owner sees all friendly losses without gaining sensor coverage. Opponents receive only currently covered public hulls. Inspect with hover, click or tap. Open Recovery to see local progress indicators. Selecting a loss highlights its hull and focuses the camera while preserving zoom. Dismiss with Escape or ×. A relaunch closes inspection without camera travel.
+
+### Manual checklist
+
+1. `?sandbox=wreckage` — compare the Scout, Viper, Explorer, Corvette, Trade Escort cruiser and Dreadnaught. Disable a selected ship. Inspect the hull, check its roster entry and advance one second. Resume, pause and compare zoom levels. Use Instant once and repeat the loss at a different location.
+2. `?sandbox=massWreckage` — disable all 40 and open Recovery. Compare normal and strategic zoom, toggle strategic symbols with Recovery closed and hide the HUD in cinematic zoom. Resume at 5× and watch individual hulls disappear. This exercise supplies additional local capacity.
+3. `?sandbox=wreckageCapacity` — two ships start in repair. Lose relay before resuming, use Instant once twice and advance six seconds. Expect two physical hulls and three reserve rows including a new Explorer. Inspect a completed hull, then restore the relay. Both hulls should clear.
+4. `?sandbox=wreckageVisibility` — inspect the right-hand enemy Viper without revealing the battlefield. Withdraw the Scout, restore it, then withdraw again for 21 simulated seconds. The enemy card should close immediately and the hull should be gone when coverage returns. The sandbox buttons reposition a real sensor ship.
+5. `?sandbox=wreckageNavigation` — compare Kestrel formation movement and attack-move across the twelve losses. Watch fire and the retreating trade Scout pass through. Try issuing a direct attack on a hull. Repeat with touch, reduced motion and tactical fallback.
+
+[Command](playtest/wreck-command.jpg) · [Strategic](playtest/wreck-strategic.jpg) · [Cinematic](playtest/wreck-cinematic.jpg) · [Inspection](playtest/wreck-inspection.jpg) · [Mass recovery](playtest/wreck-mass.jpg)
+
+The client projects the original two placeholder silhouettes, scaled by operational radius. Physical size selects provisional drift profiles of 13 units over 3 seconds, 19 over 4 and 26 over 5. Rotation slows with size. Owner motion uses simulation time and a deterministic location variant. Enemy silhouettes rotate at the sensed position without a private loss timestamp. Static settings disable both motions. See [architecture](ARCHITECTURE.md) for future effect and contract-removal hooks.
+
+### Measurements for M04.2.0
+
+The Linux cloud host reported Intel Xeon Platinum 8573C with a four-CPU quota. Node 24.22.3 ran `npx tsx tests/wreckage-benchmark.ts` without the browser workload. Each sample includes a match step and both player projections. Transmission and JSON encoding are excluded. Combat starts with 200 active Vipers and proceeds with normal damage. Repair and reserve each hold 200 losses. Each burst processes 200 ships. The coverage fixture alternates an actual Scout between two points near and far from 200 disabled opponents.
+
+Times are milliseconds. A and B show end-snapshot JSON bytes and the added bytes compared with omitting the new fields from the same view. The disable row uses a representative initial loss snapshot. Percentiles use nearest rank, so P99 on 20 bursts is the maximum.
+
+| Pass / case | Ticks | Median | P95 | P99 | Worst | >50 | A bytes (delta) | B bytes (delta) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 / combat | 400 | 3.652 | 12.720 | 27.959 | 69.261 | 3 | 71870 (+5102) | 72787 (+4886) |
+| 1 / repair | 399 | 0.170 | 0.885 | 3.306 | 8.926 | 0 | 58754 (+3219) | 765 (+19) |
+| 1 / disable | 20 | 0.953 | 3.952 | 4.280 | 4.280 | 0 | 66719 (+3219) | 763 (+19) |
+| 1 / launch | 20 | 3.605 | 6.797 | 7.253 | 7.253 | 0 | 70750 (+19) | 766 (+19) |
+| 1 / reserve | 400 | 0.178 | 1.201 | 5.750 | 13.410 | 0 | 63838 (+3219) | 763 (+19) |
+| 1 / coverage | 398 | 0.360 | 1.261 | 2.987 | 59.802 | 1 | 10726 (+9394) | 61968 (+6419) |
+| 2 / combat | 400 | 3.302 | 8.581 | 13.630 | 49.313 | 0 | 71870 (+5102) | 72787 (+4886) |
+| 2 / repair | 399 | 0.160 | 0.801 | 1.930 | 3.620 | 0 | 58754 (+3219) | 765 (+19) |
+| 2 / disable | 20 | 2.223 | 5.297 | 7.104 | 7.104 | 0 | 66719 (+3219) | 763 (+19) |
+| 2 / launch | 20 | 4.942 | 18.343 | 30.631 | 30.631 | 0 | 70750 (+19) | 766 (+19) |
+| 2 / reserve | 400 | 0.158 | 0.684 | 1.585 | 3.765 | 0 | 63838 (+3219) | 763 (+19) |
+| 2 / coverage | 398 | 0.407 | 1.972 | 2.891 | 3.941 | 0 | 10726 (+9394) | 61968 (+6419) |
+| 3 / combat | 400 | 2.912 | 10.795 | 54.397 | 115.274 | 6 | 71870 (+5102) | 72787 (+4886) |
+| 3 / repair | 399 | 0.155 | 0.788 | 2.330 | 47.749 | 0 | 58754 (+3219) | 765 (+19) |
+| 3 / disable | 20 | 1.099 | 3.989 | 4.787 | 4.787 | 0 | 66719 (+3219) | 763 (+19) |
+| 3 / launch | 20 | 3.225 | 11.080 | 14.819 | 14.819 | 0 | 70750 (+19) | 766 (+19) |
+| 3 / reserve | 400 | 0.161 | 0.451 | 1.010 | 2.261 | 0 | 63838 (+3219) | 763 (+19) |
+| 3 / coverage | 398 | 0.335 | 1.032 | 1.987 | 2.886 | 0 | 10726 (+9394) | 61968 (+6419) |
+
+All over-budget samples (zero-based)
+
+- Pass 1 combat, sample 0 at 60.361 ms
+- Pass 1 combat, sample 189 at 69.261 ms
+- Pass 1 combat, sample 346 at 66.112 ms
+- Pass 1 coverage, sample 171 at 59.802 ms
+- Pass 3 combat, sample 0 at 90.730 ms
+- Pass 3 combat, sample 1 at 51.963 ms
+- Pass 3 combat, sample 2 at 57.841 ms
+- Pass 3 combat, sample 44 at 54.397 ms
+- Pass 3 combat, sample 101 at 73.686 ms
+- Pass 3 combat, sample 237 at 115.274 ms
+
+Pass 1 measured total time. Passes 2 and 3 also sampled the clock after simulation to separate projection cost and skipped unused projections between repeat bursts. Outlier causes are unresolved. Do not treat these short runs as a hard timing guarantee.
+
+- Instrumented match tick 1 spent 86.305 ms stepping and 4.425 ms projecting.
+- Instrumented match tick 2 spent 51.219 ms stepping and 0.744 ms projecting.
+- Instrumented match tick 3 spent 48.288 ms stepping and 9.553 ms projecting.
+- Instrumented match tick 45 spent 53.79 ms stepping and 0.607 ms projecting.
+- Instrumented match tick 102 spent 73.228 ms stepping and 0.458 ms projecting.
+- Instrumented match tick 238 spent 1.983 ms stepping and 113.291 ms projecting.
+
+### Browser rendering
+
+Start the client Vite dev server on port 5173, then run `npx tsx tests/wreckage-browser.ts`. The dev-only mass fixture mixes eight active ships with the stated loss count. The simulation stays paused to isolate drawing. After 1.3 seconds of settling, measure four seconds of actual effects-layer frame intervals, including reduced frame pacing. Median FPS is 1000 divided by the median interval. Frame times are ms. Resources are WebGL calls, resident geometries and scene materials. Canvas sprites do not add WebGL calls. The visibility column counts rendered glyphs or hulls after camera clipping and strategic grouping.
+
+Headless Chromium 156 used ANGLE Vulkan SwiftShader software rendering. Desktop used 1280 × 800 at high detail. Touch used a 932 × 430 coarse-pointer viewport at reduced graphics. This is neither a physical phone nor a reference GPU. Roster, strategic, cinematic and reset rows use 200 losses. The reset row follows five consecutive scenario resets.
+
+| Device / view | Visible | Intervals | Median FPS | Median | P95 | P99 | Worst | Calls / geo / mat | Tiles |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| Desktop command 25 | 25 | 134 | 38.46 | 26 | 44.8 | 124.2 | 189.4 | 18 / 16 / 43 | 6 |
+| Desktop command 100 | 100 | 107 | 31.45 | 31.8 | 66.6 | 126.6 | 143.7 | 18 / 16 / 43 | 6 |
+| Desktop command 200 | 200 | 103 | 28.99 | 34.5 | 66.3 | 110.4 | 141.1 | 18 / 16 / 43 | 6 |
+| Desktop roster | 200 | 112 | 29.07 | 34.4 | 49.9 | 52.5 | 54.3 | 18 / 16 / 43 | 6 |
+| Desktop strategic | 101 | 102 | 25.51 | 39.2 | 49.2 | 56.1 | 59.4 | 49 / 29 / 43 | 6 |
+| Desktop cinematic | 155 | 91 | 23.81 | 42 | 59.2 | 69.4 | 69.4 | 13 / 19 / 43 | 6 |
+| Desktop reset | 200 | 107 | 28.65 | 34.9 | 56.8 | 79.5 | 91 | 18 / 16 / 43 | 6 |
+| Touch command 25 | 25 | 118 | 30.03 | 33.3 | 36 | 46.1 | 53.9 | 19 / 17 / 43 | 6 |
+| Touch command 100 | 100 | 117 | 29.94 | 33.4 | 38.3 | 76.9 | 81.6 | 19 / 17 / 43 | 6 |
+| Touch command 200 | 200 | 118 | 29.94 | 33.4 | 35.8 | 40.4 | 90.4 | 19 / 17 / 43 | 6 |
+| Touch roster | 200 | 115 | 30.03 | 33.3 | 37 | 92.4 | 105.3 | 19 / 17 / 43 | 6 |
+| Touch strategic | 32 | 116 | 29.94 | 33.4 | 45.2 | 62.5 | 68.6 | 49 / 29 / 43 | 6 |
+| Touch cinematic | 172 | 118 | 30.03 | 33.3 | 36.7 | 45.2 | 103.5 | 15 / 19 / 43 | 6 |
+| Touch reset | 200 | 118 | 30.03 | 33.3 | 37.9 | 47.2 | 67.3 | 19 / 17 / 43 | 6 |
+
+Ten of 4,911 measured ticks exceeded 50 ms. Nine occurred during combat and one during coverage changes. Pass 3 included both slow simulation steps and a 113.291 ms projection interval. That split does not identify the underlying cause. No isolated repair, reserve, disable or launch sample exceeded budget.
+
+In an earlier desktop pass that redrew all vector details, median FPS for 25, 100 and 200 command-view losses was 35.21, 26.46 and 16.56. The initial 200-hull roster and strategic runs reached 20.83 and 24.75. That pass stopped when HUD hiding removed the performance readout. The final instrumentation reads scene counters independently of HUD visibility. Caching per-design artwork improved the measured 200-hull case to 28.99 FPS. Desktop missed 60 FPS. Reduced touch was near 30 FPS, with occasional long frames in both profiles.
+
+Each profile kept four attached canvases, six cached hull tiles and eight operational ships. Command-view WebGL resource counts returned to their original values after resets. No growth was observed in these counters. This does not prove absence of retained browser or driver memory. A hardware GPU and physical device run remain necessary for performance acceptance.

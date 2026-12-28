@@ -406,3 +406,22 @@ kbd { color: var(--muted); margin-left: 4px; }
 .dispatch-actions button { flex: 1; white-space: normal; padding: 5px; }
 .cancel-rally { text-align: center; background: #102635; border-radius: 8px; }
 .cancel-rally span { display: block; padding: 7px; color: #ffd27e; font-size: 13px; }
+
+.wreck-card {
+  position: absolute; left: calc(var(--hud-inset) + var(--icon-size) + 8px);
+  top: var(--hud-top); width: min(257px, 42vw); max-height: calc(100% - var(--hud-top) - 12px);
+  overflow: auto; z-index: 4; padding: 14px; display: grid; gap: 7px;
+  color: #dce5f4; background: #101b2bf5; border: 1px solid #49576a;
+  border-top: 3px solid #e8b778; border-radius: 9px; font-size: 13px;
+}
+.wreck-card small { color: #efc18a; letter-spacing: .1em; }
+.wreck-card h3 { margin: 0; font-size: 19px; }
+.wreck-card span { color: #b9c6db; }
+.wreck-card progress { width: 100%; accent-color: var(--accent); }
+.wreck-status { display: flex; justify-content: space-between; margin-top: 6px; }
+.wreck-close { position: absolute; top: 5px; right: 6px; width: 35px; height: 35px; font-size: 20px; }
+.frontier:has(.hud-panel) .wreck-card { left: auto; right: calc(var(--hud-inset) + 275px); }
+.repair-entry[aria-pressed=true] { border-color: #efc18a; }
+@media (max-width: 1120px) {
+  .frontier:has(.hud-panel) .wreck-card { left: auto; right: 8px; top: var(--hud-top); }
+}

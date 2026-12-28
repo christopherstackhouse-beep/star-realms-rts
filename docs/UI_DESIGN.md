@@ -48,3 +48,11 @@ Both selection paths show the fleet’s standing order. Display this description
 > Determines where ships go after completing repairs. Ships already deployed retain their current orders.
 
 The optional sandbox diagnostics show each automatic ship’s assignment separately from its current destination, travel or staging state and fallback reason. Established and manually ordered members appear separately. The normal HUD needs no extra panel.
+
+### Wreckage inspection
+
+Hover for a repair summary, then click or tap a damaged hull for live details. Active ships take priority in overlapping hit areas. Drag selection and command targeting ignore hulls. Escape or the close button dismisses the card. View in Recovery links back to the highlighted row. Selecting a loss in Recovery centers the camera at its current visual position and preserves zoom. Initial purchases still lead home. Removal closes inspection without moving the camera.
+
+Progress bars appear on hover, during inspection or while Recovery is open. CAP means a capacity wait and PAD a berth wait. No enemy bar is drawn. Strategic view uses broken diamonds with dense cells sharing a symbol. Settings can hide these symbols outside focused inspection and Recovery. Command and cinematic zoom show fractured hulls. Hide HUD removes informational overlays while retaining the physical hulls. The tactical fallback uses the same artwork and interaction.
+
+Reduced graphics defaults on for coarse pointers or reduced-motion devices and forces low detail. Low omits motion and plating, medium adds motion and plating, high adds keel and damage details. Reduce wreckage motion independently freezes cosmetic rotation and drift. Settings persist in local storage when available.

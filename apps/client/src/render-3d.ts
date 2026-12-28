@@ -1,3 +1,4 @@
+import { SHAPES } from './silhouettes';
 import {
   AmbientLight, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute,
@@ -13,10 +14,6 @@ import type { BattlefieldCamera } from './camera';
 const OWNERS = { a: 0x61ebd4, b: 0xb798fb };
 export const MAP_COLORS = { moon: '#70c6e8', mine: '#c49d74', relay: '#afb1ff', station: '#86eac1', stronghold: '#ef9d90', defense_station: '#a8c7ff', salvage_field: '#e0cb83' };
 const SHIP_LIMIT = 256;
-const SHAPES = {
-  scout: [[1.55, 0], [0.15, -0.53], [-0.95, -0.7], [-0.68, -0.18], [-1.16, 0], [-0.68, 0.18], [-0.95, 0.7], [0.15, 0.53]],
-  viper: [[1.7, 0], [-0.48, -1.08], [-1.08, -1.18], [-0.67, -0.35], [-1.2, 0], [-0.67, 0.35], [-1.08, 1.18], [-0.48, 1.08]],
-};
 
 function outline(unit: ShipProjection['model']) {
   const shape = new Shape();
@@ -162,6 +159,15 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
   }
 
   return {
+    stats() {
+      const materials = new Set<Material>();
+      scene.traverse(object => {
+        if (object instanceof Mesh || object instanceof Points || object instanceof LineLoop || object instanceof GridHelper) {
+          for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+        }
+      });
+      return [renderer.info.render.calls,renderer.info.memory.geometries,materials.size].join(",");
+    },
     resize(width: number, height: number) {
       renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 1.5));
       renderer.setSize(width, height, false);

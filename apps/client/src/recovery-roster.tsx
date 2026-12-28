@@ -2,10 +2,12 @@ import type { PlayerProjection } from '@star-realms/protocol';
 import type { Catalog } from '@star-realms/simulation';
 import type { BattlefieldCamera } from './camera';
 
-export function RecoveryRoster({ view, units, camera }: {
+export function RecoveryRoster({ view, units, camera, locate, focused }: {
   view: PlayerProjection;
   units: ReadonlyMap<string, Catalog['units'][number]>;
   camera: BattlefieldCamera;
+  locate(id: string): void;
+  focused?: string | undefined;
 }) {
   const jobs = view.recovery.filter(job => job.state !== 'pending').sort((a, b) =>
     a.readyTick - b.readyTick || (a.shipId < b.shipId ? -1 : 1));
@@ -33,9 +35,12 @@ export function RecoveryRoster({ view, units, camera }: {
           const left = Math.max(0, job.readyTick - view.tick);
           const seconds = Math.ceil(left / view.tickRate);
           const duration = unit.repair_seconds * view.tickRate;
-          return <button className="repair-entry" key={job.shipId}
+          return <button className="repair-entry" data-job={job.shipId} aria-pressed={focused === job.shipId} key={job.shipId}
             title={job.loss ? 'Center on disablement' : 'Center on homeworld'}
-            onClick={() => job.loss ? camera.focus(job.loss) : camera.returnHome()}>
+            onClick={() => {
+              locate(job.loss ? job.shipId : '');
+              if (!job.loss) camera.returnHome();
+            }}>
             <strong><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
               <path fill="currentColor" d={unit.ship_class === 'Utility' ? 'M10 1 17 12 10 19 3 12Z' : 'M10 1 19 18 10 14 1 18Z'} />
             </svg>{unit.name} · #{job.shipId.split('-').at(-1)}

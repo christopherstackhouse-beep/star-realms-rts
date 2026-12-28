@@ -108,7 +108,7 @@ export class Match implements MatchEndpoint {
       player.trade = tradeUnits(20);
       if (trial.wing) {
         this.applyOrder('a', { type: 'create-fleet', name: 'Kestrel', formation: 'wedge',
-          shipIds: this.ships.slice(0, trial.wing).map(s => s.id) });
+          shipIds: this.ships.slice(trial.wingStart ?? 0, (trial.wingStart ?? 0) + trial.wing).map(s => s.id) });
         if (trial.home) player.returns.custom = { ...trial.home };
         if (trial.rally) {
           const fleet = player.fleets.get('a-fleet-1')!;
@@ -116,13 +116,16 @@ export class Match implements MatchEndpoint {
           if (trial.forward) fleet.mode = 'fleet';
         }
       }
+      if (trial.extra) player.recovery.setSource('exercise', trial.extra, 0);
       if (trial.relay) player.recovery.setSource('relay', options.catalog.balance.command_relay_capacity, 0);
+      if (trial.purchase) this.purchase('a', 0, 'explorer');
       if (trial.reserveTrial) {
         this.purchase('a', 0, 'explorer');
         player.recovery.setSource('relay', 0, 0);
       }
       if (trial.disabled) {
         const ids = this.ships.filter(ship => ship.owner === 'a').slice(0, trial.disabled).map(ship => ship.id);
+        if (trial.picket) ids.push(...this.ships.filter(s => s.owner === 'b').map(s => s.id));
         for (const ship of this.combat.step(0, new Set(ids))) {
           // The reserve fixture opens partway through an existing capital repair.
           if (trial.reserveTrial && ship.id === ids[0]) ship.combat.disabledAt = (4 - ship.unit.repair_seconds) * this.tickRate;
@@ -178,7 +181,13 @@ export class Match implements MatchEndpoint {
     const forced = new Set<string>();
     const effects: RepairEffect[] = [];
     for (const action of this.recoveryActions.splice(0)) {
-      if (action.kind === 'blockade') {
+      if (action.kind === 'picket') {
+        const scout = this.shipById.get('a-sandbox-2');
+        if (this.options.sandbox?.recovery?.picket && scout && scout.combat.disabledAt === null) {
+          scout.position = { x: action.near ? 1900 : 1050, y: 2000 };
+          scout.route = [];
+        }
+      } else if (action.kind === 'blockade') {
         if (this.options.sandbox?.blockade) this.applySandboxRaid(action.enabled, true);
       } else if (action.kind === 'capacity-drill') {
         if (this.options.sandbox?.recovery?.capacityDrill) {
@@ -237,6 +246,7 @@ export class Match implements MatchEndpoint {
         const view = projectShip(ship);
         return ship.owner === playerId ? view : { ...view, cargo: 0, stance: 'defensive', priority: 'balanced', activity: view.moving ? 'moving' : 'idle' };
       }),
+      enemyWreckage: this.combat.visibleWreckage(playerId),
       disabledShips: fleet.flatMap(ship => ship.combat.disabledAt === null ? [] : [{
         id: ship.id, unitId: ship.unit.id, tick: ship.combat.disabledAt,
       }]),

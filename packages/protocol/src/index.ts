@@ -163,6 +163,7 @@ export interface Deployment {
 
 export interface RecoveryEntry extends Deployment {
   readonly loss?: Point;
+  readonly lossHeading?: number;
   readonly role?: string;
   readonly origin: 'purchase' | 'repair';
   readonly capacity: number;
@@ -222,6 +223,8 @@ export interface PlayerProjection {
   readonly storedRepairs: readonly string[];
   readonly deposits: readonly TradeDeposit[];
   readonly lastPurchase: PurchaseReceipt | null;
+  /** Sensor-authorized public silhouettes only. Never include a contract or recovery clock. */
+  readonly enemyWreckage: readonly (Point & { readonly unitId: string; readonly heading: number })[];
   readonly disabledShips: readonly DisabledShip[];
   readonly combatEffects: readonly CombatEffect[];
   readonly outcome: 'playing' | 'victory' | 'defeat' | 'draw';

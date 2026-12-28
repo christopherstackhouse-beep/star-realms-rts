@@ -101,3 +101,9 @@ On the running client try `?sandbox=reinforcementOrders`, `?sandbox=rallyPoints`
 Reinforcement Orders apply to future successful deployments. A ship in repair or reserve takes the latest order when it launches. Deployed ships keep their orders. Move a rally flag to move the automatic ships assigned to it.
 
 Try [forward staging](?sandbox=forwardRally), [repair and reserve](?sandbox=reinforcementOrders) and [flag relocation](?sandbox=rallyPoints) on the running client. See the [manual checks](docs/MILESTONE_04.md#future-deployment-orders).
+
+### M04.2.0 · Battlefield wreckage
+
+Start with [Basic Wreckage](?sandbox=wreckage). Disable a ship and click or tap its damaged hull. Open Recovery to highlight friendly losses. Ships waiting for a berth or capacity keep their wreckage until they launch. Enemy wreckage is sensor-limited and carries no repair data. Settings controls detail, strategic symbols and motion.
+
+Try [Mass Wreckage](?sandbox=massWreckage), [Capacity](?sandbox=wreckageCapacity), [Visibility](?sandbox=wreckageVisibility) and [Navigation](?sandbox=wreckageNavigation). See the [checklist and measurements](docs/MILESTONE_04.md#persistent-wreckage).

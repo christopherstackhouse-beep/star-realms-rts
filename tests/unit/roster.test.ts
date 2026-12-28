@@ -13,7 +13,7 @@ it('distinguishes berth delays from capacity and omits pending purchases from th
   const camera = new BattlefieldCamera(6000, 4000, { x: 600, y: 2000 });
   const ledger = new Recovery(30, 42);
   const render = () => renderToStaticMarkup(createElement(RecoveryRoster, {
-    view: { ...view, ...ledger.snapshot() }, units, camera,
+    view: { ...view, ...ledger.snapshot() }, units, camera, locate: () => undefined,
   }));
   ledger.purchase({ shipId: 'a-purchase-1', unitId: 'viper', orderedTick: 0, readyTick: 40 }, units.get('viper')!);
   expect(render()).not.toContain('Viper');

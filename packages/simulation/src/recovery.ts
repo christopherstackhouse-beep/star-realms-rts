@@ -79,7 +79,7 @@ export class Recovery {
       const order = { shipId, unitId, orderedTick, readyTick: job.completed ?? job.readyTick };
       if (!previous && !blocked) deployments.push(order);
       recovery.push({ ...order,
-        ...(previous ? { loss: { x: previous.position.x, y: previous.position.y },
+        ...(previous ? { lossHeading: previous.heading, loss: { x: previous.position.x, y: previous.position.y },
           role: previous.wasTrading ? 'Auto trade' : previous.assignment ?? previous.combat.mission } : {}), capacity: job.unit.capacity_used, origin: previous ? 'repair' : 'purchase',
         state: blocked ? 'reserve' : previous ? 'repairing' : 'pending', ...(blocked ? { blocked } : {}) });
     }

@@ -1,3 +1,4 @@
+import { createWreckLayer } from './wreckage';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { Point, ShipProjection } from '@star-realms/protocol';
@@ -74,7 +75,9 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     ];
     const labelElements = [...(labels.current?.children ?? [])] as HTMLElement[];
     let rendered: readonly ShipProjection[] = session.ships;
-    const controls = bindFieldControls(canvas, host, box, camera, session, () => currentActions.current, () => rendered, field.homeworlds);
+    const noSelection = new Set<string>();
+    const wrecks = createWreckLayer();
+    const controls = bindFieldControls(canvas, host, box, camera, session, wrecks, () => currentActions.current, () => rendered, field.homeworlds);
     let width = 0;
     let height = 0;
     const resize = () => {
@@ -126,12 +129,16 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         return { ...ship, x: old.x + (ship.x - old.x) * blend, y: old.y + (ship.y - old.y) * blend, heading: old.heading + angle * blend };
       });
 
-      paint.draw(camera, rendered, currentActions.current.selected, session.lastTarget);
+      const cinematic = currentActions.current.wrecks.cinematic;
+      paint.draw(camera, rendered, cinematic ? noSelection : currentActions.current.selected, cinematic ? null : session.lastTarget);
       if (effectsContext) {
         const tickRate = session.current.tickRate;
+        effectsContext.clearRect(0, 0, width, height);
+        const count = wrecks.draw(effectsContext, camera, width, height, session.current, currentActions.current.wrecks);
+        if (host!.dataset.wrecks !== String(count)) host!.dataset.wrecks = String(count);
         const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
           session.current.combatEffects, tickRate, universeTick / tickRate +
-          (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000));
+          (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000), currentActions.current.wrecks.cinematic);
         const { marker, trainingFlags } = currentActions.current;
         const flags = trainingFlags ? [trainingFlags.home, trainingFlags.fleet] : [marker];
         for (const flag of flags) {
@@ -156,7 +163,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
             effectsContext.restore();
           }
         }
-        if (session.diagnostics) {
+        if (session.diagnostics && !currentActions.current.wrecks.cinematic) {
           const selected = currentActions.current.selected;
           const ship = rendered.find(item => selected.has(item.id)) ?? rendered.find(item => item.owner === 'a');
           const info = ship && session.diagnostic(ship.id);
@@ -187,6 +194,9 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         if (now - sampleTime >= 500) {
           const fps = Math.round(frames * 1000 / (now - sampleTime));
           const output = performanceDisplay.current;
+          if ('stats' in paint) host!.dataset.resources = paint.stats();
+          host!.dataset.shipCount = String(rendered.length);
+          host!.dataset.tiles = String(wrecks.tiles());
           if (output) {
             output.value = `${fps} FPS · ${session.current.tickRate} Hz · ${rendered.length} active · max step ${session.maxStepMs.toFixed(2)} ms`;
             output.dataset.fps = String(fps);

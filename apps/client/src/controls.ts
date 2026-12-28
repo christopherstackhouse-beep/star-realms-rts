@@ -5,6 +5,7 @@ import type { BattlefieldSession } from './session';
 export type TouchMode = 'rally' | 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
 
 export interface FieldActions {
+  wrecks: import('./wreckage').WreckOptions;
   selected: ReadonlySet<string>;
   touchMode: TouchMode;
   home(): void;
@@ -21,6 +22,7 @@ export interface FieldActions {
 
 export function bindFieldControls(
   canvas: HTMLCanvasElement, stage: HTMLElement, box: HTMLElement, rig: BattlefieldCamera, session: BattlefieldSession,
+  layer: ReturnType<typeof import('./wreckage').createWreckLayer>,
   readActions: () => FieldActions, readRenderedShips: () => readonly ShipProjection[], homeworlds: readonly (Point & { readonly id: string })[],
 ) {
   const keys = new Set<string>();
@@ -63,6 +65,8 @@ export function bindFieldControls(
     const closest = screenShips(actions.canInspectEnemy && !additive ? null : true).map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
       .sort((a, b) => a.distance - b.distance)[0];
     const picked = closest && closest.distance <= 20 ? closest : undefined;
+    const hit = !picked && !additive && !actions.wrecks.cinematic && layer.pick(point);
+    if (hit) return actions.wrecks.inspect(hit.hull.key);
     const ground = rig.ground(point, size().w, size().h);
     if (!picked && !additive && ground && homeworlds.some(h => h.id === session.current.playerId &&
         Math.hypot(ground.x-h.x, ground.y-h.y) < 165)) actions.home();
@@ -129,7 +133,9 @@ export function bindFieldControls(
     }
   }, options);
 
+  canvas.addEventListener('pointerleave', () => layer.hover(null), options);
   canvas.addEventListener('pointermove', event => {
+    layer.hover(event.pointerType === 'mouse' && !drag ? pixel(event) : null);
     const point = pixel(event);
     if (event.pointerType === 'touch' && touches.has(event.pointerId)) {
       const previous = touches.get(event.pointerId)!;

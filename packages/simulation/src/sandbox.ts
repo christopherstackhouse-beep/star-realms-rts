@@ -13,6 +13,7 @@ export interface SandboxShip extends Point {
   readonly raid?: boolean;
 }
 export type RecoveryAction =
+  | { kind: 'picket'; near: boolean }
   | { kind: 'disable'; ids: readonly string[] }
   | { kind: 'blockade'; enabled: boolean }
   | { kind: 'capacity-drill'; limited: boolean }
@@ -20,7 +21,7 @@ export type RecoveryAction =
   | { kind: 'instant'; recurring: boolean; source?: string };
 
 export interface SandboxSetup {
-  readonly recovery?: { capacityDrill?: boolean; wing?: number; rally?: Point; home?: Point; forward?: boolean; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
+  readonly recovery?: { wingStart?: number; picket?: boolean; extra?: number; purchase?: boolean; capacityDrill?: boolean; wing?: number; rally?: Point; home?: Point; forward?: boolean; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
@@ -73,7 +74,37 @@ function stagingTrial(label: string, description: string, forward = false, capac
     home: { x: 980, y: 2340 }, rally: { x: 1630, y: 1740 } } } };
 }
 
+const wreckDesigns = ['scout', 'viper', 'explorer', 'corvette', 'trade_escort', 'dreadnaught'];
+export function wreckField(count: number, width = 8): SandboxShip[] {
+  return Array.from({ length: count }, (_, i) => ({
+    owner: 'a', unitId: wreckDesigns[i % wreckDesigns.length]!,
+    x: 1900 + (i % width - (width - 1) / 2) * 110,
+    y: 2000 + (Math.floor(i / width) - (Math.ceil(count / width) - 1) / 2) * 110,
+  }));
+}
+
+const wreckFocus = { x: 1900, y: 2000 };
 export const combatScenarios = {
+  wreckage: { label: 'Basic Wreckage', description: 'Select a ship and disable it, or disable all six. Tap a broken hull or open Recovery.',
+    focus: wreckFocus, setup: { ships: wreckField(6, 3), recovery: { wing: 6 } } },
+  massWreckage: { label: 'Mass Wreckage', description: 'Disable all 40. Compare strategic symbols and the Recovery overlay, then resume at 5×.',
+    focus: wreckFocus, setup: { ships: wreckField(40), recovery: { extra: 100 } } },
+  wreckageCapacity: { label: 'Wreckage and Capacity', description: 'Lose relay. Two repairs and a new Explorer share the queue. Use Instant twice, then add relay.',
+    focus: wreckFocus, setup: { ships: [...wreckField(2, 2), ...guards.concat(['viper','viper']).map((unitId,i) =>
+      ({ owner: 'a' as const, unitId, x: 860 + i%6*53, y: 1700 + Math.floor(i/6)*60 }))],
+      recovery: { disabled: 2, relay: true, purchase: true } } },
+  wreckageVisibility: { label: 'Wreckage Visibility', description: 'Inspect the enemy hull on the right. Withdraw the sensor Scout, restore it, then withdraw for 21 seconds.',
+    focus: wreckFocus, setup: { recovery: { picket: true, disabled: 1 }, ships: [
+      { owner: 'a', unitId: 'explorer', x: 1670, y: 2000 },
+      { owner: 'a', unitId: 'scout', x: 1900, y: 2000, stance: 'hold' },
+      { owner: 'b', unitId: 'viper', x: 2150, y: 2000, stance: 'hold' },
+    ] } },
+  wreckageNavigation: { label: 'Wreckage and Navigation', description: 'Move or attack-move Kestrel through the hulls toward the right. Watch Scout trade and fire across the field.',
+    focus: { x: 1300, y: 2000 }, setup: { autoTrade: true, recovery: { disabled: 12, wing: 4, wingStart: 12, extra: 40 },
+      ships: [...wreckField(12,3).map(s => ({ ...s, x: s.x - 600 })),
+        ...squad('a','viper',1060,2000,4), ...squad('b','viper',1540,2000,4),
+        { owner: 'a', unitId: 'scout', x: 1450, y: 2190 }] } },
+
   forwardRally: stagingTrial('Forward Reinforcement Staging',
     'Stage two ships at gold. Change future orders to home, then disable and repair member 3.', true),
   fleetReintegration: fleetTrial('Fleet Reintegration', 'Disable the lead Viper. Resume at 5× and move Kestrel during its return.'),

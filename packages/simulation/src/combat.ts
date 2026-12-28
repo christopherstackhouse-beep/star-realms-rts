@@ -508,6 +508,20 @@ export class Combat {
     return result;
   }
 
+  visibleWreckage(owner: PlayerId) {
+    const hulls: (Point & { unitId: string; heading: number })[] = [];
+    let range: number | undefined;
+    for (const s of this.ships) {
+      if (s.owner === owner || s.combat.disabledAt === null) continue;
+      if (range === undefined) range = this.ships.reduce((max, p) => p.owner === owner && p.combat.disabledAt === null
+        ? Math.max(max, sensorRange(p.unit)) : max, 0);
+      if (this.covers(owner, s.position, range)) {
+        hulls.push({ x: s.position.x, y: s.position.y, unitId: s.unit.id, heading: s.heading });
+      }
+    }
+    return hulls;
+  }
+
   private covers(owner: PlayerId, position: Point, maxSensor: number) {
     return distance(this.homes[owner].position, position) <= rules.homeworldSensor ||
       this.grid.nearby(position, maxSensor).some(entity => entity.owner === owner &&

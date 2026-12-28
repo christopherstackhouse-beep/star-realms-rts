@@ -35,3 +35,9 @@ Rejoin Fleet pursues the established formation or regroups if the formation is u
 ### Standing orders
 
 Reinforcement Orders govern future successful deployments. Repairs, instant effects, capacity waits and blocked berths leave the choice open. At launch the ship takes the current order and keeps tracking its assigned fleet or physical flag during travel and staging. Ships in one fleet can have different assignments. A change of standing order leaves those ships, established members and manual orders untouched. Moving either flag updates its automatic users. A missing or unsafe point triggers fallback and retry under the original assignment. Another loss clears the assignment.
+
+### Persistent disabled hulls
+
+A disabled ship leaves one informational hull at the site of its latest loss. Its contract remains charged and active capacity is released. The hull grants no sensors, economy, bonuses or objective presence. It cannot move, fight, absorb fire, enter a selection or obstruct a formation. Repair continues immediately, including while no one is watching. The hull remains through capacity or launch-space waits and disappears on successful deployment. A new purchase never leaves a hull. Future deployment orders are evaluated at launch.
+
+Owners always see their own losses. Only current sensor coverage reveals enemy hulls. An enemy sees design, faction and disabled status without a countdown, fleet, reserve state or future orders. No salvage or retrieval command is available.

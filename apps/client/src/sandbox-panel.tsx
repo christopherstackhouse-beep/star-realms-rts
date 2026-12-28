@@ -1,5 +1,5 @@
 import { RecoveryPanel } from './recovery-panel';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { combatScenarios, sensorRange, weaponPeriod, weaponRange } from '@star-realms/simulation';
 import type { Catalog, CombatAsset, CombatLogEntry, CombatScenarioId } from '@star-realms/simulation';
 import type { ShipProjection } from '@star-realms/protocol';
@@ -39,13 +39,14 @@ function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: Comba
     <div>{name(entry.source)} → {name(entry.target)}</div></>;
 }
 
-export function SandboxPanel({ selection, scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+export function SandboxPanel({ wrecks, selection, scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
   selection: readonly string[];
   scenario: CombatScenarioId;
   onScenario(value: CombatScenarioId): void;
   restart(): void;
   session: BattlefieldSession;
   tick: number;
+  wrecks: import('./wreckage').WreckOptions;
   reveal: boolean;
   setReveal(value: boolean): void;
   inspected: ShipProjection | undefined;
@@ -128,6 +129,11 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
       </button>}
       <a href="?">Leave sandbox</a>
     </section>
+    {scenario === 'wreckageVisibility' && <div className="sandbox-controls button-pair">
+      <button onClick={() => session.recoveryAction({ kind: 'picket', near: false })}>Withdraw sensor</button>
+      <button onClick={() => session.recoveryAction({ kind: 'picket', near: true })}>Restore sensor</button>
+    </div>}
+    {trial && <WreckStats session={session} options={wrecks} />}
     {trial && <RecoveryPanel capacityDrill={scenario === 'reinforcementOrders'} forward={scenario === 'forwardRally'} session={session} selection={selection} units={units} />}
     {inspected && unit && (
       <section className="sandbox-controls" aria-label="Enemy ship inspection">
@@ -152,4 +158,24 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
       </section>
     )}
   </div>;
+}
+
+function WreckStats({ session, options }: { session: BattlefieldSession; options: import('./wreckage').WreckOptions }) {
+  const [open,setOpen] = useState(false);
+  const [stats,setStats] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const timer = setInterval(() => {
+      const data = document.querySelector<HTMLElement>('.frontier')?.dataset;
+      setStats('Rendered ' + data?.wrecks + ' · ' + data?.renderer);
+    },250);
+    return () => clearInterval(timer);
+  }, [open]);
+  const v = session.current;
+  const job = v.recovery.find(j => j.shipId+'@'+j.orderedTick === options.selected);
+  return <details className="sandbox-controls" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Wreckage diagnostics</summary>
+    {open && <p>Friendly {v.disabledShips.length} · Visible enemy {v.enemyWreckage.length}<br/>
+      {stats} · {options.quality}<br/>Inspection {options.selected ?? 'none'} · {job?.blocked ?? job?.state}</p>}
+  </details>;
 }

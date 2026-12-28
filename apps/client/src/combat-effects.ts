@@ -12,13 +12,12 @@ const colors: Record<string, string> = {
 export function drawCombatEffects(
   context: CanvasRenderingContext2D, camera: BattlefieldCamera, width: number, height: number,
   ships: readonly ShipProjection[], selected: ReadonlySet<string>, effects: readonly CombatEffect[],
-  tickRate: number, simSeconds: number,
+  tickRate: number, simSeconds: number, cinematic = false,
 ) {
-  context.clearRect(0, 0, width, height);
   let bars = 0;
   let displayed = 0;
   const screen = (position: { x: number; y: number }, elevation = 18) => camera.screen(position, width, height, elevation);
-  for (const ship of ships) {
+  if (!cinematic) for (const ship of ships) {
     if (!selected.has(ship.id) && ship.hull >= ship.maxHull) continue;
     const pos = screen(ship, ship.radius + 14);
     if (!pos.visible || pos.x < 0 || pos.y < 0 || pos.x > width || pos.y > height) continue;

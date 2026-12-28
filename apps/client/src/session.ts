@@ -2,7 +2,7 @@ import { PLAYER_IDS } from '@star-realms/protocol';
 import { chooseFoundationCommand } from '@star-realms/ai';
 import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
-import { combatScenarios } from '@star-realms/simulation';
+import { combatScenarios, wreckField } from '@star-realms/simulation';
 import type { Catalog, CombatScenarioId, RecoveryAction } from '@star-realms/simulation';
 
 import { SandboxClock } from './sandbox-clock';
@@ -36,9 +36,17 @@ export class BattlefieldSession {
   constructor(catalog: Catalog, stress: boolean, scenario: CombatScenarioId | null) {
     const localStress = import.meta.env.DEV && stress;
     this.stress = localStress;
+    const count = import.meta.env.DEV && scenario === 'massWreckage'
+      ? Number(new URLSearchParams(location.search).get('hulls')) : 0;
+    const benchmark = [25,100,200].includes(count) ? {
+      ships: wreckField(count+8, count > 100 ? 16 : 10).map(s => ({
+        ...s, x: 1900+(s.x-1900)*.54, y: 2000+(s.y-2000)*.54,
+      })),
+      recovery: { disabled: count, extra: 400 },
+    } : null;
     this.adapter = new LocalMatchAdapter(new Match({
       matchId: scenario ? 'local-combat-sandbox' : 'local-battlefield', seed: 2026, catalog, stress: localStress,
-      ...(scenario ? { sandbox: combatScenarios[scenario].setup } : {}),
+      ...(scenario ? { sandbox: benchmark ?? combatScenarios[scenario].setup } : {}),
     }));
     this.current = this.adapter.getProjection(PLAYER);
     this.hud = this.current;
@@ -170,7 +178,14 @@ export class BattlefieldSession {
     this.updatedAt = now;
 
     // The renderer reads both snapshots directly. Only the HUD subscribes to every fifth tick.
-    if (action || this.current.outcome !== this.hud.outcome || (this.current.outcome === 'playing' && this.current.tick % 5 === 0)) {
+    // Publish contact changes immediately even if two contacts swap in the same tick.
+    const changed = this.current.enemyWreckage.length !== this.hud.enemyWreckage.length ||
+      this.current.enemyWreckage.some((h,i) => {
+        const old = this.hud.enemyWreckage[i]!;
+        return old.x !== h.x || old.y !== h.y || old.unitId !== h.unitId;
+      });
+    if (action || changed ||
+        this.current.disabledShips.length !== this.hud.disabledShips.length || this.current.outcome !== this.hud.outcome || (this.current.outcome === 'playing' && this.current.tick % 5 === 0)) {
       this.publish();
     }
   }

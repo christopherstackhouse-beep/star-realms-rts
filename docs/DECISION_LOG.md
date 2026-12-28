@@ -9,9 +9,9 @@ Implementation assumptions requiring validation: map coordinates, construction/s
 
 Use separate physical sizes and combat roles, soft spacing, preferred engagement distances and continuous close-range effectiveness for standard weapons. [Provisional assignments and tests](MILESTONE_03_4.md) remain subject to manual balance review.
 
-### Future wreckage
+### Original wreckage direction
 
-A disabled ship will leave a damaged hull, debris and effects at its disablement site. Wreckage persists through repair and any wait for fleet capacity until the ship redeploys from its owner's homeworld. It respects sensor visibility, cannot be targeted and never blocks movement. Friendly wreckage should support inspection of recovery progress. Recovery, wreckage, and destruction animation remain deferred.
+A disabled ship will leave a damaged hull, debris and effects at its disablement site. Wreckage persists through repair and any wait for fleet capacity until the ship redeploys from its owner's homeworld. It respects sensor visibility, cannot be targeted and never blocks movement. Friendly wreckage should support inspection of recovery progress. Recovery and persistent wreckage have since shipped for testing. Destruction animation remains deferred.
 
 ## M04.0 recovery
 
@@ -30,3 +30,9 @@ Add Rally at Fleet Point alongside Rejoin Fleet and Rally at Homeworld. The flee
 ## M04.1.2 · Future deployment orders
 
 Manual testing confirmed that changing future orders could pull assembled ships away from a forward position. Supersede immediate redirection. Each successful launch captures the fleet order after that tick’s accepted commands. Changing the order leaves existing routes alone. Moving the actual flag still relocates assigned automatic ships. A second loss ends the assignment and the next launch samples again. This lets one fleet maintain a forward group while later returns gather at home.
+
+## M04.2.0 · Wreckage inspection
+
+M04.1.2 passed manual playtesting. Keep the disabled contract as the only source of wreckage. Successful launch ends the loss, even during the disablement tick. A completed repair can still leave a hull on the map. The owner's visual uses recovery data. An opponent sees only a currently sensed silhouette. Enemy orientation animates on the shared clock at the loss point to avoid transmitting a private timestamp.
+
+Use the existing original hull outlines and the shared canvas effects layer for both renderers. The sensor grid, weapons and navigation never receive a new entity. The provisional motion profiles and graphics choices are client presentation only. Cinematic destruction and retrieval, sound, advisor messages, final performance tuning and permanent scrapping remain separate increments.

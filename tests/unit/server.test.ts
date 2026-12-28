@@ -6,7 +6,7 @@ import {
   COMMAND_MESSAGE, COMMAND_RESULT_MESSAGE, FOUNDATION_ROOM, PROJECTION_MESSAGE,
 } from '@star-realms/protocol';
 import type { Command, CommandResult, PlayerProjection } from '@star-realms/protocol';
-import { LocalMatchAdapter, Match } from '@star-realms/simulation';
+import { combatScenarios, LocalMatchAdapter, Match } from '@star-realms/simulation';
 import { foundationCatalog, FoundationRoom } from '../../apps/server/src/foundation-room';
 import { createFoundationServer } from '../../apps/server/src/server';
 
@@ -384,3 +384,49 @@ it('keeps fleet instructions, rally flags and return paths private over two live
     await server.gracefullyShutdown(false);
   }
 }, 15_000);
+
+it('sends only currently covered public hulls across two live connections', async () => {
+  const fixture = (matchId: string) => new Match({ matchId, seed: 42, catalog: foundationCatalog(),
+    sandbox: combatScenarios.wreckageVisibility.setup });
+  class VisibilityRoom extends ManualFoundationRoom {
+    simulation!: Match;
+    protected override createMatch() { return this.simulation = fixture(this.roomId); }
+  }
+  const server = createFoundationServer(VisibilityRoom);
+  const clients: Room[] = [];
+  try {
+    await server.listen(0,'127.0.0.1');
+    const addr = server.transport.server?.address();
+    if (!addr || typeof addr === 'string') throw new Error('No TCP address');
+    const url = 'http://127.0.0.1:' + addr.port;
+    const a = await new Client(url).joinOrCreate(FOUNDATION_ROOM);
+    clients.push(a);
+    const publicHull = { x: 2150, y: 2000, unitId: 'viper', heading: Math.PI };
+    expect((await nextMessage<PlayerProjection>(a, PROJECTION_MESSAGE)).enemyWreckage).toEqual([publicHull]);
+    const b = await new Client(url).joinById(a.roomId);
+    clients.push(b);
+    const initial = await nextMessage<PlayerProjection>(b, PROJECTION_MESSAGE);
+    expect(initial.recovery[0]).toMatchObject({ loss: { x: 2150 }, readyTick: 400 });
+    expect(initial.enemyWreckage).toEqual([]);
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    if (!(room instanceof VisibilityRoom)) throw new Error('Expected visibility room');
+    const local = fixture(a.roomId);
+    for (let tick = 1; tick <= 401; tick++) {
+      if (tick <= 3 || tick === 401) {
+        for (const match of [local,room.simulation]) match.sandboxRecovery({ kind: 'picket', near: tick === 2 || tick === 401 });
+      }
+      const snapshots = clients.map(client => nextMessage<PlayerProjection>(client,PROJECTION_MESSAGE));
+      room.step();
+      local.step();
+      const [friendly,enemy] = await Promise.all(snapshots);
+      expect(friendly).toEqual(local.getProjection('a'));
+      expect(enemy).toEqual(local.getProjection('b'));
+      expect(friendly!.enemyWreckage).toEqual(tick === 2 ? [publicHull] : []);
+      expect(JSON.stringify(friendly)).not.toContain('b-sandbox-3');
+      expect(enemy!.recovery).toHaveLength(tick < 400 ? 1 : 0);
+    }
+  } finally {
+    await Promise.all(clients.map(client => client.leave()));
+    await server.gracefullyShutdown(false);
+  }
+}, 20000);
