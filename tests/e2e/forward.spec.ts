@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { BattlefieldCamera } from '../../apps/client/src/camera';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const mode = (page: Page) => page.getByLabel('Reinforcement mode');
+const mode = (page: Page) => page.getByLabel('Reinforcement Orders', { exact: true });
 const commands = (page: Page) => button(page, 'Fleet commands');
 const count = (page: Page) => page.getByTestId('selected-count');
 
@@ -123,4 +123,40 @@ test.describe('landscape fleet commands', () => {
     await expect(mode(page)).toHaveValue('fleet');
     await expect(count(page)).toHaveText('1');
   });
+});
+
+test('forward deployments keep assignments until their next launch', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/?sandbox=forwardRally');
+  await page.getByText('Reinforcement diagnostics').click();
+  await commands(page).click();
+  await page.getByLabel('Speed').selectOption('5');
+  const click = (name: string) => button(page, name).click();
+  const job = (n: number) => page.locator('[data-assignment="a-sandbox-' + n + '"]');
+  const stage = async (n: number, where: string) => {
+    await click('Resume');
+    await expect(job(n)).toContainText(where + ' rally · Staged', { timeout: 24000 });
+    await click('Pause');
+  };
+  await click('Disable up to two · Kestrel');
+  await click('Instant once');
+  await click('Instant once');
+  await stage(2, 'Fleet');
+  await expect(job(1)).toContainText('Fleet rally · Staged');
+  const original = await job(1).textContent();
+  const second = await job(2).textContent();
+  await mode(page).selectOption('home');
+  await click('Advance 1 second');
+  await click('Advance 1 second');
+  await expect(job(1)).toHaveText(original!);
+  await click('Disable member 3');
+  await click('Instant once');
+  await stage(3, 'Home');
+  await expect(job(1)).toHaveText(original!);
+  await click('Disable member 1');
+  await click('Instant once');
+  await stage(1, 'Home');
+  await expect(job(2)).toHaveText(second!);
+  await expect(job(3)).toContainText('Home rally · Staged');
+  await expect(page.getByText(/a-sandbox-4 · Manual/)).toBeVisible();
 });

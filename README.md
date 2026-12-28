@@ -47,7 +47,7 @@ Open `?sandbox=recovery`, `?sandbox=massRecovery`, `?sandbox=instantRepair`, `?s
 
 ### Fleet reintegration
 
-Open **Recovery** on the left toolbar or tap the active capacity number. Select a repair to revisit its loss location. In **Fleet commands**, select a named fleet to set its reinforcement mode and rally flag. Select the homeworld to set a separate home flag. Escape cancels placement.
+Open **Recovery** on the left toolbar or tap the active capacity number. Select a repair to revisit its loss location. In **Fleet commands**, select a named fleet to set its **Reinforcement Orders** and rally flag. Select the homeworld to set a separate home flag. Escape cancels placement.
 
 Try [Fleet Reintegration](?sandbox=fleetReintegration), [Reinforcement Orders](?sandbox=reinforcementOrders), [Complete Fleet Loss](?sandbox=fleetLoss), [Blocked Reinforcement Route](?sandbox=reinforcementRoute), [Rally Point Management](?sandbox=rallyPoints) and [Recovery Interface](?sandbox=recoveryUI) on the running client. Each opens paused. Choose **Resume** to run the clock. See [M04.1 playtesting](docs/MILESTONE_04.md#fleet-playtesting) for steps and screenshots. Run `npx tsx tests/reinforcement-benchmark.ts` to measure ten fleets and 100 simultaneous returns.
 
@@ -95,3 +95,9 @@ npm run test:e2e
 Select a member and open **Fleet commands**. Change the whole fleet’s reinforcement setting at the top while preserving individual movement selection. Rejoin Fleet follows active members, Rally at Fleet Point holds at the forward flag, and Rally at Homeworld waits at home. New staging orders require a flag. Cancel placement to keep the previous setting.
 
 On the running client try `?sandbox=reinforcementOrders`, `?sandbox=rallyPoints` and `?sandbox=forwardRally`. In the forward trial disable two members, use Instant once twice and resume at 5×. Compare the gold fleet point and mint home flag. See the [manual checklist](docs/MILESTONE_04.md#retest).
+
+### M04.1.2 playtest
+
+Reinforcement Orders apply to future successful deployments. A ship in repair or reserve takes the latest order when it launches. Deployed ships keep their orders. Move a rally flag to move the automatic ships assigned to it.
+
+Try [forward staging](?sandbox=forwardRally), [repair and reserve](?sandbox=reinforcementOrders) and [flag relocation](?sandbox=rallyPoints) on the running client. See the [manual checks](docs/MILESTONE_04.md#future-deployment-orders).

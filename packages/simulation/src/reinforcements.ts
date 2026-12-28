@@ -8,6 +8,7 @@ import { clearSegment, findRoute } from './navigation';
 import type { Ship } from './ships';
 
 interface Journey {
+  readonly assignment: Fleet['mode'];
   state: string;
   destination: Point | null;
   reason: string;
@@ -75,8 +76,8 @@ export class Reinforcements {
     for (const f of this.fleets.values()) if (f.ships.has(id)) return f;
   }
   snapshot() {
-    return Array.from(this.travel, ([shipId, { state, destination, reason }]) =>
-      ({ shipId, state, destination: destination && { ...destination }, reason }));
+    return Array.from(this.travel, ([shipId, { assignment, state, destination, reason }]) =>
+      ({ shipId, assignment, state, destination: destination && { ...destination }, reason }));
   }
   automatic(id: string) { return this.travel.has(id); }
   cancel(ship: Ship) {
@@ -86,11 +87,15 @@ export class Reinforcements {
     }
   }
   start(ship: Ship) {
-    this.travel.set(ship.id, { state: 'Launching', destination: null, review: 0, reason: '',
-      assembly: this.fleet(ship.id) ? null : this.home });
+    // Only a successful launch or explicit membership transfer starts a new assignment.
+    const fleet = this.fleet(ship.id);
+    this.travel.set(ship.id, { assignment: fleet?.mode ?? 'home',
+      state: 'Launching', destination: null, review: 0, reason: '',
+      assembly: fleet ? null : this.home });
   }
-  refresh(fleet?: Fleet) {
+  refresh(fleet?: Fleet, flagOnly = false) {
     for (const [id, job] of this.travel) if (!fleet || fleet.ships.has(id)) {
+      if (flagOnly && job.assignment === 'home') continue;
       if (fleet) job.assembly = null;
       else if (job.assembly) continue;
       job.review = 0;
@@ -118,18 +123,18 @@ export class Reinforcements {
       const ship = this.ships.get(id)!;
       if (tick < job.review && (ship.route.length || job.state !== 'Joining')) continue;
       const fleet = this.fleet(id);
-      const members = fleet?.mode === 'rejoin' ? this.established(fleet) : [];
+      const members = fleet && job.assignment === 'rejoin' ? this.established(fleet) : [];
       const lead = members[0];
       const angle = lead?.formationHeading ?? lead?.heading ?? 0;
       const center = lead ? members.reduce((p, s) => ({
         x: p.x + s.position.x / members.length, y: p.y + s.position.y / members.length,
-      }), { x: 0, y: 0 }) : fleet?.mode === 'rejoin' ? fleet.destination : null;
+      }), { x: 0, y: 0 }) : fleet && job.assignment === 'rejoin' ? fleet.destination : null;
       const roster = fleet ? Array.from(fleet.ships, key => this.ships.get(key)!) : [ship];
       const slot = formationSlots(roster, fleet?.formation ?? 'balanced')[roster.indexOf(ship)]!;
       const place = (p: Point) => {
         const offset = clampPoint({ x: p.x + slot.x*Math.cos(angle) - slot.y*Math.sin(angle),
           y: p.y + slot.y*Math.cos(angle) + slot.x*Math.sin(angle) }, this.field, ship.radius);
-        const staging = fleet?.mode === 'fleet' && p === fleet.rally;
+        const staging = fleet && job.assignment === 'fleet' && p === fleet.rally;
         if (p === this.home || p === job.assembly || staging) {
           const state = staging ? 'Fleet rally' : 'Home rally';
           if (job.state === state && job.destination) return job.destination;
@@ -153,7 +158,7 @@ export class Reinforcements {
       };
       const attempts: [Point, string][] = [];
       if (center) attempts.push([center, 'Joining']);
-      if (fleet?.rally && fleet.mode !== 'home') attempts.push([fleet.rally, 'Fleet rally']);
+      if (fleet?.rally && job.assignment !== 'home') attempts.push([fleet.rally, 'Fleet rally']);
       attempts.push([job.assembly ?? this.home, 'Home rally']);
       job.review = tick + 20;
       let assigned = false;
@@ -195,9 +200,9 @@ export class Reinforcements {
         const route = safePath(ship, goal, this.field, contacts);
         if (!route) continue;
         job.state = state;
-        job.reason = fleet?.mode === 'fleet' && !fleet.rally ? 'Fleet point unavailable · using home' :
+        job.reason = fleet && job.assignment === 'fleet' && !fleet.rally ? 'Fleet point unavailable · using home' :
           state !== attempts[0]![1] ? 'Route blocked · retrying' :
-          route.length > 1 ? 'Taking a detour' : !lead && fleet?.mode === 'rejoin' && !center ? 'No established members' : '';
+          route.length > 1 ? 'Taking a detour' : !lead && fleet && job.assignment === 'rejoin' && !center ? 'No established members' : '';
         job.destination = goal;
         ship.route = close ? [] : route;
         if (close) ship.speed = 0;

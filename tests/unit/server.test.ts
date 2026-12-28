@@ -373,7 +373,10 @@ it('keeps fleet instructions, rally flags and return paths private over two live
           expect(state.homeRally).not.toEqual(target);
           expect(state.reinforcements).toEqual([]);
           expect(state.recovery).toEqual([]);
-        } else if (tick >= 400) expect(state.reinforcements[0]?.state).toBe(tick < 402 ? 'Home rally' : tick < 404 ? 'Joining' : 'Fleet rally');
+        } else if (tick >= 400) {
+          expect(state.reinforcements[0]).toMatchObject({ assignment: 'home', state: 'Home rally' });
+          expect(state.fleets[0]?.mode).toBe(tick < 402 ? 'home' : tick < 404 ? 'rejoin' : 'fleet');
+        }
       }
     }
   } finally {

@@ -43,7 +43,7 @@ function run(change: boolean, threats: boolean, staging?: 'mixed' | 'relocate') 
       issue({ type: 'fleet-rally', fleetId: fleets[i%10]!,
         target: { x: i%120 < 60 ? 1780 : 1250, y: 1250 + 155*(i%10) } });
     }
-    if (change && i%40 < 10) issue({ type: 'reinforcement', fleetId: fleets[i%10]!,
+    if (change && i > 0 && i%40 < 10) issue({ type: 'reinforcement', fleetId: fleets[i%10]!,
       mode: i%80 < 40 ? 'home' : 'rejoin' });
     const start = performance.now();
     m.step();
@@ -52,6 +52,7 @@ function run(change: boolean, threats: boolean, staging?: 'mixed' | 'relocate') 
     samples.push(performance.now()-start);
     if (!i && (v.reinforcements.length !== 100 || v.activeCapacity < 200)) throw new Error('Incomplete burst');
   }
+  for (const [tick, ms] of samples.entries()) if (ms > 50) console.log("Over budget", tick, ms);
   const burst = samples[0]!;
   samples.sort((a,b) => a-b);
   console.log({ change, threats, staging, burst, median: samples[199], p95: samples[379], worst: samples[399],

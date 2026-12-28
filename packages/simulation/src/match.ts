@@ -180,6 +180,10 @@ export class Match implements MatchEndpoint {
     for (const action of this.recoveryActions.splice(0)) {
       if (action.kind === 'blockade') {
         if (this.options.sandbox?.blockade) this.applySandboxRaid(action.enabled, true);
+      } else if (action.kind === 'capacity-drill') {
+        if (this.options.sandbox?.recovery?.capacityDrill) {
+          this.players.a.recovery.setSource('home', action.limited ? 4 : this.options.catalog.balance.starting_capacity, this.tick + 1);
+        }
       } else if (action.kind === 'relay') {
         this.players.a.recovery.setSource('relay', action.enabled ? this.options.catalog.balance.command_relay_capacity : 0, this.tick + 1);
       } else if (action.kind === 'disable') {
@@ -353,9 +357,11 @@ export class Match implements MatchEndpoint {
         for (const other of player.fleets.values()) {
           if (other !== target && other.ships.delete(id)) player.returns.checkRoster(other);
         }
-        target.ships.add(id);
-        player.returns.refresh(target);
         const ship = this.shipById.get(id)!;
+        const transfer = !target.ships.has(id);
+        target.ships.add(id);
+        if (transfer && player.returns.automatic(id)) player.returns.start(ship);
+        player.returns.refresh(target);
         this.combat.tactics(ship, target.stance, target.priority);
       }
     };
@@ -382,11 +388,11 @@ export class Match implements MatchEndpoint {
       case 'clear-rally':
         fleet!.rally = order.type === 'fleet-rally' ? order.target : null;
         if (order.type === 'fleet-rally' && order.stage) fleet!.mode = 'fleet';
-        if (fleet!.mode !== 'home') player.returns.refresh(fleet);
+        player.returns.refresh(fleet, true);
         break;
       case 'reinforcement':
+        // Commands precede this tick's launches. Existing journeys keep their assignments.
         fleet!.mode = order.mode;
-        player.returns.refresh(fleet);
         break;
       case 'trade':
         for (const ship of shipsFor(order.shipIds)) {

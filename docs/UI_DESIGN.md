@@ -40,3 +40,11 @@ Select the homeworld on the map or use **Select homeworld** in Fleet commands. C
 Open Fleet commands after picking a ship, dragging over a group, recalling a control group or selecting a named fleet through management. The top section shows one fleet-wide selector when membership is unambiguous. Partial selections retain their original command scope. Changing a flag never selects the rest of the fleet. Only an explicit named fleet selection commands that roster as a fleet. The Named fleets dropdown remains available for mixed and empty selections. Both paths read the same owner projection.
 
 Rally at Fleet Point prompts for a missing first flag. Cancel by touch or Escape to retain the old mode. Clearing a flag later shows a temporary home fallback message beside the replacement action. The three staging trials use labeled mint and gold flags to distinguish home from forward placement. Normal matches keep the selected-object flag only.
+
+### Reinforcement Orders
+
+Both selection paths show the fleet’s standing order. Display this description with the selector on desktop and touch and associate it through aria-describedby.
+
+> Determines where ships go after completing repairs. Ships already deployed retain their current orders.
+
+The optional sandbox diagnostics show each automatic ship’s assignment separately from its current destination, travel or staging state and fallback reason. Established and manually ordered members appear separately. The normal HUD needs no extra panel.

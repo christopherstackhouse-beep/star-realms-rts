@@ -19,10 +19,14 @@ Adopt the compressed physical-size capacity scale and standard-cost repair times
 
 ## M04.1 · Fleet returns
 
-Keep the named roster as the sole membership source. Only established active ships contribute to the return destination. Do not steer the rest of the fleet to accommodate arrivals. Fleet reinforcement settings apply to future launches and ongoing automatic journeys. A direct order takes over immediately. Preserve the independent home flag for new unassigned combat contracts. Keep loss coordinates private to support camera focus. Defer wreckage, audio, construction and salvage.
+Keep the named roster as the sole membership source. Only established active ships contribute to the return destination. Do not steer the rest of the fleet to accommodate arrivals. Fleet reinforcement settings apply to future successful launches only (revised in M04.1.2). A direct order takes over immediately. Preserve the independent home flag for new unassigned combat contracts. Keep loss coordinates private to support camera focus. Defer wreckage, audio, construction and salvage.
 
 Provisional choices include a one-second review, a 22-unit arrival radius, 36-unit retarget threshold, a two-sided detour and a maximum travel distance of 1.6 times the direct distance plus 100. Treat a point-defense assignment as home defense on recovery while the homeworld is the only persistent friendly structure. A future base system must resolve a stable friendly structure ID and check its eligibility before resuming defense.
 
 ## M04.1.1 · Forward assembly
 
 Add Rally at Fleet Point alongside Rejoin Fleet and Rally at Homeworld. The fleet flag is the final automatic destination in forward mode, including during an active offensive. Keep the default Rejoin Fleet. Reuse existing sensors, route limits, launch eligibility, formation slots and one-second retries. Use provisional home fallback if the flag is cleared or temporarily unreachable. Require a valid flag for first activation and commit placement and activation together. Review this interaction after manual testing.
+
+## M04.1.2 · Future deployment orders
+
+Manual testing confirmed that changing future orders could pull assembled ships away from a forward position. Supersede immediate redirection. Each successful launch captures the fleet order after that tick’s accepted commands. Changing the order leaves existing routes alone. Moving the actual flag still relocates assigned automatic ships. A second loss ends the assignment and the next launch samples again. This lets one fleet maintain a forward group while later returns gather at home.

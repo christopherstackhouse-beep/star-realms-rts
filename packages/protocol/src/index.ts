@@ -208,7 +208,7 @@ export interface PlayerProjection {
   readonly homeRally: Point;
   readonly customRally: boolean;
   readonly reinforcements: readonly {
-    shipId: string; state: string; destination: Point | null; reason: string;
+    shipId: string; assignment: FleetProjection['mode']; state: string; destination: Point | null; reason: string;
   }[];
   readonly fleets: readonly FleetProjection[];
   readonly controlGroups: Readonly<Partial<Record<number, readonly string[]>>>;

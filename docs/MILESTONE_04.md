@@ -137,7 +137,7 @@ Each trial starts paused. Use **Resume** or **Advance 1 second**. For a quick is
 
 The home flag defaults to 355 units inward from home. Placement requires 30 units of boundary and obstacle clearance. Home assembly samples up to 256 spiral offsets, aiming for more than 48 units of separation. Fleet slots use roster order, formation and established heading. The established center excludes all automatic returns, including arrivals waiting at flags. Joining does not reform or slow other ships.
 
-Review at most every 20 ticks during flight, or on route completion and setting changes. Keep a clear approach for destination shifts under 36 units. Integrate within 22 units. Use normal obstacle routing, then two deterministic bypasses around the first known obstruction. Reject detours longer than 1.6 times direct distance plus 100. Contact danger uses trade sensor memory and weapon buffers. Contacts within their danger radius plus 65 units of an established fleet count as its engagement. A ship already within a danger zone can leave on an outward leg. Try the fleet flag and then the home flag. If neither is safe, wait and retry. A bounded search can miss a feasible longer path. Sensor gaps and enemy movement can still lead to combat.
+Review at most every 20 ticks during flight, or on route completion and relevant physical flag edits. Keep a clear approach for destination shifts under 36 units. Integrate within 22 units. Use normal obstacle routing, then two deterministic bypasses around the first known obstruction. Reject detours longer than 1.6 times direct distance plus 100. Contact danger uses trade sensor memory and weapon buffers. Contacts within their danger radius plus 65 units of an established fleet count as its engagement. A ship already within a danger zone can leave on an outward leg. Try the fleet flag and then the home flag. If neither is safe, wait and retry. A bounded search can miss a feasible longer path. Sensor gaps and enemy movement can still lead to combat.
 
 A fleet-wide move addresses all active members, including automatic returns. Issue it during repair to test tracking a moving fleet. The pending destination is cleared when the established fleet is lost. A new destination issued after a wipe remains eligible under Rejoin Fleet. See [assignment precedence](GAME_DESIGN.md#returning-ships). Construction, wreckage, salvage and audio remain deferred.
 
@@ -169,7 +169,7 @@ Manual tests A–G passed for M04.1. This refinement changes discovery and adds 
 
 1. Open `?sandbox=reinforcementOrders`. Click or tap one Kestrel ship and open Fleet commands. Look for the fleet name, selection scope and current order at the top. Change modes while the lead ship repairs. Check that a move still commands only the selected ship. Recall a numbered group and try the same setting. Mixed and unassigned selections should have no contextual selector.
 2. Open `?sandbox=rallyPoints`. Clear the fleet flag. Choose Rally at Fleet Point and cancel. Verify the previous mode. Repeat and tap clear ground. Disable a member, use Instant once, resume and let the ship arrive. Clear the flag and replace it. The automatic return should stage at home during the gap and travel to the replacement. Try invalid terrain, Escape, touch cancellation and cinematic mode.
-3. Open `?sandbox=forwardRally`. Kestrel starts in Rally at Fleet Point. Use **Disable up to two**, then **Instant once** twice. Resume at 5×. The gold flag is forward and the mint flag is home. The two ships should hold near gold while their teammates stay deployed. Move the flag. Give one staged ship an individual move and choose Rejoin Fleet for the other. Check the manual move persists.
+3. Open `?sandbox=forwardRally`. Kestrel starts in Rally at Fleet Point. Use **Disable up to two**, then **Instant once** twice. Resume at 5×. The gold flag is forward and the mint flag is home. The two ships should hold near gold while their teammates stay deployed. Move the flag. Give one staged ship an individual move and choose Rejoin Fleet for future launches. Check the manual move persists and the other ship stays staged.
 4. Reset the forward trial, close the corridor and repeat the two repairs. Check the reason in Reinforcement diagnostics. Open the corridor to allow retry. Compare Deploy threats with Close corridor in separate runs. Keep the pickets active for sensor coverage.
 
 ### Provisional behavior
@@ -193,3 +193,31 @@ Run `npx tsx tests/reinforcement-benchmark.ts` on Node 24.22.3. Each workload in
 | Forward relocation with threat | 1.751 | 3.864 | 9.905 | 2.777 |
 
 The 50 ms spikes recurred. The run maxima in table order were 51.259 / 14.448 / 62.457 / 40.078 / 9.905 ms, then 32.083 / 20.269 / 15.317 / 8.617 / 8.132 ms, then 34.283 / 25.388 / 11.556 / 18.533 / 8.499 ms. The first two over-budget workloads were the original rejoin and alternating home/rejoin trials. Neither spike was on the launch tick. The worst simultaneous launch took 34.283 ms. A preliminary run before the boundary spacing adjustment peaked at 30.846 ms. No specific cause can be inferred from these wall times. The new mixed and relocation trials stayed inside budget across these samples.
+
+## Future deployment orders
+
+M04.1.2 supersedes immediate redirection. The simulation applies valid queued commands before recovery and launch in the same fixed tick. The last applied standing order at successful spawn wins, including after instant repair, capacity release or a berth retry. A setting edit alone requests no navigation review. Each journey retains its assignment while tracking live formation positions, threat visibility and physical flags. Explicit orders can take control. Loss ends the journey without deleting fleet membership.
+
+1. In `?sandbox=forwardRally`, open Fleet commands and Reinforcement diagnostics. Disable up to two Kestrel members and press Instant once twice. Resume at 5× until both stage at gold. Choose Rally at Homeworld and wait. Both stay forward. Disable member 3 and repair instantly. Only 3 stages at mint. Repeat with member 1. Members 1 and 3 now stage at mint, 2 stays at gold and 4 remains established.
+2. In `?sandbox=reinforcementOrders`, limit home to 4, disable the lead ship, change orders and use Instant once. Change orders again while waiting for capacity. Restore capacity. Check the order at launch. Change it during travel and after arrival. Only the next deployment should adopt it.
+3. In `?sandbox=rallyPoints`, place the fleet point and choose forward staging. Launch two ships. Switch future orders to home and move gold during travel and after arrival. Both follow gold. Clear gold to test fallback, then replace it to test retry. Give one ship a direct move and verify further flag edits leave it alone.
+
+[Orders control](playtest/standingOrders.jpg) · [Mixed assignments](playtest/mixedAssignments.jpg)
+
+### M04.1.2 reinforcement benchmark
+
+Three isolated runs of `npx tsx tests/reinforcement-benchmark.ts` on Node 24.22.3 measured 400 ticks per case, including both projections and 100 simultaneous returns in ten fleets. Times in ms use the median of run medians, median of run P95s and largest single tick. Searches count candidate plans per 400 ticks. Order cycling starts after the launch tick so the threat comparison uses identical deployed assignments.
+
+| Workload | Median | P95 | Worst | Searches |
+|---|---:|---:|---:|---:|
+| Clear | 0.902 | 2.846 | 34.213 | 843 |
+| Threat | 1.135 | 2.527 | 10.501 | 837 |
+| Threat with order changes | 1.159 | 2.473 | 16.898 | 837 |
+| Mixed orders | 1.072 | 2.801 | 23.849 | 404 |
+| Flag relocation | 1.271 | 3.022 | 62.421 | 1111 |
+
+Ticks over 50 ms by zero-based sample index
+
+- Flag relocation, run 3, sample 144 at 62.421 ms
+
+Order changes added zero searches in the paired threat runs. Physical flag edits still request route reviews. The intermittent spike remains unexplained. These samples do not guarantee a hard deadline.

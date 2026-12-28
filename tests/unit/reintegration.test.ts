@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { combatScenarios, loadCatalog, Match } from '@star-realms/simulation';
 import type { CommandPayload } from '@star-realms/protocol';
+import * as factory from '../../packages/simulation/src/ships';
 import type { SandboxSetup } from '../../packages/simulation/src/sandbox';
 
 const catalog = loadCatalog().data!;
@@ -54,6 +55,7 @@ it('preserves a moving fleet and refreshes the returning slot without per-tick s
   lose(m);
   order(m, { type: 'move-fleet', fleetId, target: { x: 2380, y: 1330 } });
   const initial = repair(m).reinforcements[0]!.destination!;
+  switchMode(m, 'home');
   const moving = step(m, 80);
   expect(moving.ships[1]!.moving).toBe(true);
   expect(moving.reinforcements[0]!.destination!.y).toBeLessThan(initial.y - 80);
@@ -69,7 +71,7 @@ it('changes modes during repair and flight and respects explicit overrides', () 
   expect(repair(m).reinforcements[0]?.state).toBe('Home rally');
   expect(step(m, 80).ships[0]!.x).toBe(955);
   order(m, { type: 'reinforcement', fleetId, mode: 'rejoin' });
-  expect(step(m, 90).ships[0]!.x).toBeGreaterThan(1200);
+  expect(step(m, 90).ships[0]!.x).toBe(955);
   const changed = order(m, { type: 'reinforcement', fleetId, mode: 'home' });
   expect(changed.reinforcements[0]?.state).toBe('Home rally');
   expect(changed.ships[1]!.moving).toBe(false);
@@ -280,11 +282,13 @@ it('supports every directional change without recalling established or manually 
   lose(m);
   repair(m);
   step(m, 320);
-  for (const [mode, state] of [
-    ['home','Home rally'], ['rejoin','Joining'], ['fleet','Fleet rally'],
-    ['rejoin','Joining'], ['home','Home rally'], ['fleet','Fleet rally'],
-  ] as const) {
-    expect(switchMode(m, mode).reinforcements[0]?.state).toBe(state);
+  const searches = m.reinforcementSearches;
+  const staged = member(m);
+  for (const mode of ['home','rejoin','fleet','rejoin','home','fleet'] as const) {
+    expect(switchMode(m, mode).fleets[0]?.mode).toBe(mode);
+    expect(view(m).reinforcements[0]?.assignment).toBe('fleet');
+    expect(member(m)).toEqual(staged);
+    expect(m.reinforcementSearches).toBe(searches);
     expect(step(m, 10).ships.slice(1)).toEqual(initial);
   }
   order(m, { type: 'move', shipIds: [id], formation: 'spread', target });
@@ -317,9 +321,11 @@ it('requires a valid first flag, preserves preference on removal and relocates o
   order(m, { type: 'fleet-rally', fleetId, target: { x: 1450, y: 2410 } });
   expect(step(m, 400).ships[0]!.y).toBeGreaterThan(2300);
   switchMode(m, 'home');
-  const home = step(m, 400).ships[0];
+  expect(step(m, 400).ships[0]!.y).toBeGreaterThan(2300);
   order(m, { type: 'clear-rally', fleetId });
-  expect(step(m, 100).ships[0]).toEqual(home);
+  expect(step(m, 400).ships[0]!.x).toBe(955);
+  order(m, { type: 'fleet-rally', fleetId, target });
+  expect(step(m, 400).ships[0]!.y).toBeLessThan(1400);
 });
 
 it('uses the latest mode in reserve and keeps the flag after a wipe', () => {
@@ -340,6 +346,7 @@ it('falls back and retries the fleet flag after a blockade with identical replay
   lose(m);
   repair(m);
   expect(step(m, 100).reinforcements[0]?.state).toBe('Home rally');
+  switchMode(m, 'home');
   m.sandboxRecovery({ kind: 'blockade', enabled: false });
   expect(step(m, 21).reinforcements[0]?.state).toBe('Fleet rally');
   order(m, { type: 'fleet-rally', fleetId, target });
@@ -370,4 +377,103 @@ it('keeps staging slots distinct when the wedge would run off a corner', () => {
     expect(p.y).toBeGreaterThanOrEqual(30);
     for (const q of slots.slice(i + 1)) expect(Math.hypot(q.x-p.x, q.y-p.y)).toBeGreaterThan(32);
   }
+});
+
+const modes = ['fleet', 'home', 'rejoin'] as const;
+for (const from of modes) for (const to of modes) {
+  if (from === to) continue;
+  it(`${from} → ${to} samples orders on launch after repair, reserve or berth delay`, () => {
+    const timed = forward();
+    switchMode(timed, from);
+    lose(timed);
+    switchMode(timed, to);
+    switchMode(timed, from);
+    expect(step(timed, 397).recovery).toHaveLength(1);
+    expect(switchMode(timed, to).reinforcements[0]?.assignment).toBe(to);
+
+    const reserve = fixture(combatScenarios.reinforcementOrders.setup);
+    switchMode(reserve, from);
+    reserve.sandboxRecovery({ kind: 'capacity-drill', limited: true });
+    lose(reserve);
+    expect(repair(reserve).recovery[0]?.blocked).toBe('capacity');
+    switchMode(reserve, to);
+    reserve.sandboxRecovery({ kind: 'capacity-drill', limited: false });
+    expect(step(reserve).reinforcements[0]?.assignment).toBe(to);
+
+    const waiting = forward();
+    switchMode(waiting, from);
+    lose(waiting);
+    const spawn = vi.spyOn(factory, 'spawnShip').mockReturnValue(undefined);
+    try {
+      expect(repair(waiting).recovery[0]?.blocked).toBe('berth');
+      expect(switchMode(waiting, to).reinforcements).toEqual([]);
+    } finally {
+      spawn.mockRestore();
+    }
+    expect(step(waiting).reinforcements[0]?.assignment).toBe(to);
+  });
+
+  it(`${from} → ${to} preserves travel, staging, established and manual orders`, () => {
+    const m = forward();
+    switchMode(m, from);
+    const established = view(m).ships.slice(1);
+    lose(m);
+    repair(m);
+    step(m, 15);
+    expect(member(m).moving).toBe(true);
+    const searches = m.reinforcementSearches;
+    for (const mode of [to, from, to]) {
+      expect(switchMode(m, mode).reinforcements[0]?.assignment).toBe(from);
+    }
+    expect(step(m, 40).reinforcements[0]?.assignment).toBe(from);
+    expect(m.reinforcementSearches).toBe(searches);
+    step(m, 450);
+    switchMode(m, from);
+    const staged = member(m);
+    expect(staged.moving).toBe(false);
+    switchMode(m, to);
+    expect(step(m, 60).ships.slice(1)).toEqual(established);
+    expect(member(m)).toEqual(staged);
+    switchMode(m, from);
+    order(m, { type: 'move', shipIds: [id], formation: 'balanced', target });
+    switchMode(m, to);
+    expect(step(m, 450).reinforcements).toEqual([]);
+    expect(member(m).x).toBeCloseTo(target.x);
+  });
+}
+
+it('keeps simultaneous forward launches separate from later home launches in Kestrel', () => {
+  const m = forward();
+  const before = view(m);
+  const second = 'a-sandbox-2';
+  const third = 'a-sandbox-3';
+  lose(m, [id, second]);
+  m.sandboxRecovery({ kind: 'instant', recurring: false });
+  expect(repair(m).reinforcements.map(j => j.assignment)).toEqual(['fleet', 'fleet']);
+  const pair = step(m, 500).ships.slice(0, 2);
+  expect(pair.every(s => !s.moving)).toBe(true);
+  switchMode(m, 'home');
+  lose(m, [third]);
+  repair(m);
+  const mixed = step(m, 400);
+  expect(mixed.ships.slice(0, 2)).toEqual(pair);
+  expect(mixed.reinforcements.map(j => j.assignment)).toEqual(['fleet', 'fleet', 'home']);
+  lose(m);
+  repair(m);
+  const relaunched = step(m, 400);
+  expect(relaunched.fleets[0]!.shipIds).toEqual(before.fleets[0]!.shipIds);
+  expect(relaunched.activeCapacity).toBe(before.activeCapacity);
+  expect(relaunched.ships[1]).toEqual(pair[1]);
+  expect(relaunched.reinforcements.find(j => j.shipId === id)?.assignment).toBe('home');
+  switchMode(m, 'fleet');
+  order(m, { type: 'home-rally', target });
+  const relocated = step(m, 500);
+  expect(relocated.ships[1]).toEqual(pair[1]);
+  for (const n of [0, 2]) expect(relocated.ships[n]!.y).toBeLessThan(1450);
+  order(m, { type: 'combat', shipIds: [second], order: { kind: 'hold' } });
+  switchMode(m, 'home');
+  order(m, { type: 'fleet-rally', fleetId, target });
+  expect(step(m, 100).ships[1]).toMatchObject({ stance: 'hold', moving: false, x: pair[1]!.x });
+  expect(order(m, { type: 'disband', fleetId }).fleets).toEqual([]);
+  expect(view(m).reinforcements.every(j => j.assignment === 'home')).toBe(true);
 });

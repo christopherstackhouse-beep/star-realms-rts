@@ -1,7 +1,11 @@
 import type { Catalog } from '@star-realms/simulation';
 import type { BattlefieldSession } from './session';
 
-export function RecoveryPanel({ session, selection, units }: {
+const names = { fleet: 'Rally at Fleet Point', home: 'Rally at Homeworld', rejoin: 'Rejoin Fleet' };
+
+export function RecoveryPanel({ session, selection, units, capacityDrill, forward }: {
+  capacityDrill: boolean;
+  forward: boolean;
   session: BattlefieldSession;
   selection: readonly string[];
   units: ReadonlyMap<string, Catalog['units'][number]>;
@@ -31,6 +35,17 @@ export function RecoveryPanel({ session, selection, units }: {
       <button onClick={() => session.recoveryAction({ kind: 'relay', enabled: true })}>Add relay</button>
       <button onClick={() => session.recoveryAction({ kind: 'relay', enabled: false })}>Lose relay</button>
     </fieldset>
+    {capacityDrill && <div className="recovery-grid">
+      <button onClick={() => session.recoveryAction({ kind: 'capacity-drill', limited: true })}>Limit home to 4</button>
+      <button onClick={() => session.recoveryAction({ kind: 'capacity-drill', limited: false })}>Restore capacity</button>
+    </div>}
+    {forward && <div className="recovery-grid">
+      {[1, 3].map(n => {
+        const id = 'a-sandbox-' + n;
+        return <button key={id} disabled={!active.some(s => s.id === id)}
+          onClick={() => trial([id])}>Disable member {n}</button>;
+      })}
+    </div>}
     {view.fleets.length > 0 && <>
       <button disabled={!active.length} onClick={() => trial([active[0]!.id])}>Disable lead ship</button>
       <button disabled={!active.some(s => view.fleets[0]!.shipIds.includes(s.id))}
@@ -40,12 +55,20 @@ export function RecoveryPanel({ session, selection, units }: {
       <details><summary>Reinforcement diagnostics</summary>
         <p>Homeworld flag · {Math.round(view.homeRally.x)}, {Math.round(view.homeRally.y)}</p>
         {view.fleets.map(f => <div key={f.id}>
-          <strong>{f.name} · {f.mode === 'fleet' ? 'Rally at Fleet Point' : f.mode === 'home' ? 'Rally at Homeworld' : 'Rejoin Fleet'}</strong>
-          <p>Intended · {f.mode === 'home' ? 'Homeworld' : f.mode === 'rejoin' ? 'Active fleet' : 'Fleet flag'} · Fleet flag {f.rally ? Math.round(f.rally.x) + ', ' + Math.round(f.rally.y) : 'unavailable'}</p>
+          <strong>{f.name} · Standing order · {names[f.mode]}</strong>
+          <p>Fleet flag · {f.rally ? Math.round(f.rally.x) + ', ' + Math.round(f.rally.y) : 'unavailable'}</p>
           {active.filter(s => f.shipIds.includes(s.id) && !view.reinforcements.some(j => j.shipId === s.id))
-            .map(s => <p key={s.id}>{s.id} · Manual / established</p>)}
+            .map(s => <p key={s.id}>{s.id} · Manual / established · {s.activity}</p>)}
         </div>)}
-        {view.reinforcements.map(j => <p key={j.shipId}>{j.shipId} · Automatic · {j.state} · {active.find(s => s.id === j.shipId)?.moving ? 'Traveling' : 'Waiting'}  {j.destination && Math.round(j.destination.x) + ', ' + Math.round(j.destination.y)} · {j.reason}</p>)}
+        {view.reinforcements.map(j => {
+          const moving = active.find(s => s.id === j.shipId)?.moving;
+          return <p key={j.shipId} data-assignment={j.shipId}>
+            <b>{j.shipId} · {names[j.assignment]}</b><br />
+            Automatic · {j.state} · {moving ? 'Traveling' : j.destination ? 'Staged' : 'Waiting'}
+            {j.destination && ' · ' + Math.round(j.destination.x) + ', ' + Math.round(j.destination.y)}
+            {j.reason && ' · ' + j.reason}
+          </p>;
+        })}
       </details>
     </>}
     <small>Stored charges {view.storedRepairs.length} · Paused actions step one tick</small>

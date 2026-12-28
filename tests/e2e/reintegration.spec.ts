@@ -46,8 +46,9 @@ test('desktop flags, mode change in flight, diagnostics and cinematic cleanup', 
   await page.getByText('Reinforcement diagnostics').click();
   await expect(page.getByText(/Joining/)).toBeVisible();
   await fleet.click();
-  await page.getByLabel('Reinforcement mode').selectOption('home');
-  await expect(page.getByText(/Home rally/)).toBeVisible();
+  await page.getByLabel('Reinforcement Orders', { exact: true }).selectOption('home');
+  await expect(page.getByText(/Standing order · Rally at Homeworld/)).toBeVisible();
+  await expect(page.locator('[data-assignment]')).toContainText('Joining');
   await page.getByText('Set Fleet Rally Point').click();
   await page.keyboard.press('Escape');
   await expect(page.getByText('Cancel rally placement')).toHaveCount(0);

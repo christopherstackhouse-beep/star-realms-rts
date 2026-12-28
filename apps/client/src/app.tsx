@@ -239,10 +239,10 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                 {panel === 'fleet' && (
                   <>
                     {contextFleet && <section className="command-section dispatch" aria-label="Fleet reinforcements">
-                      <strong>{contextFleet.name} · Reinforcements</strong>
+                      <label htmlFor="standing-orders"><strong>{contextFleet.name} · Reinforcement Orders</strong></label>
                       {actualSelection.length > 0 && actualSelection.length < contextFleet.shipIds.length &&
                         <small>{actualSelection.length} selected · Settings apply to the entire fleet</small>}
-                      <select aria-label="Reinforcement mode" value={contextFleet.mode} onChange={event => {
+                      <select id="standing-orders" aria-label="Reinforcement Orders" aria-describedby="standing-help" value={contextFleet.mode} onChange={event => {
                         const result = reinforcementMode.safeParse(event.target.value);
                         if (!result.success) return;
                         if (result.data === 'fleet' && !contextFleet.rally) place(contextFleet.id, true);
@@ -252,11 +252,10 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                         <option value="fleet">Rally at Fleet Point</option>
                         <option value="home">Rally at Homeworld</option>
                       </select>
-                      <small>{contextFleet.mode === 'fleet' ? contextFleet.rally ?
-                        'Recovered ships wait at this fleet’s rally point.' :
-                        'Fleet point unavailable. Using home until a replacement is set.' :
-                        contextFleet.mode === 'home' ? 'Recovered ships wait at the homeworld rally point.' :
-                        'Recovered ships return to their active fleet.'}</small>
+                      <small id="standing-help">Determines where ships go after completing repairs. Ships already deployed retain their current orders.</small>
+                      {!contextFleet.rally && (contextFleet.mode === 'fleet' || view.reinforcements.some(j =>
+                        j.assignment === 'fleet' && contextFleet.shipIds.includes(j.shipId))) &&
+                        <small>Fleet point unavailable. Assigned ships use home until a replacement is set.</small>}
                       <div className="dispatch-actions">
                         <button onClick={() => place(contextFleet.id)}>Set Fleet Rally Point</button>
                         {contextFleet.rally && <button onClick={() =>

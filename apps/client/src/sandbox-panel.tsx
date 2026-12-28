@@ -128,7 +128,7 @@ export function SandboxPanel({ selection, scenario, onScenario, restart, session
       </button>}
       <a href="?">Leave sandbox</a>
     </section>
-    {trial && <RecoveryPanel session={session} selection={selection} units={units} />}
+    {trial && <RecoveryPanel capacityDrill={scenario === 'reinforcementOrders'} forward={scenario === 'forwardRally'} session={session} selection={selection} units={units} />}
     {inspected && unit && (
       <section className="sandbox-controls" aria-label="Enemy ship inspection">
         <div className="sandbox-heading"><h3>{unit.name}</h3><button onClick={closeInspection} aria-label="Close enemy inspection">×</button></div>
