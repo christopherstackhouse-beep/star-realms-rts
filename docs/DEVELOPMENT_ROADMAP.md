@@ -6,7 +6,8 @@
 | M2 | Economy and market | Eight Scouts trade automatically; cargo and fractional accounting; finite shared five-slot market, unlimited neutral offers; atomic purchase test |
 | M3 | Combat | Automated targeting, damage and disablement; no frame-rate dependence; Last Stand tests |
 | M4 | Recovery and capacity | Concurrent repairs, instant repair, reserve and reintegration, relay loss; active/contracted limits tested |
-| M04.3 | Fleet Inventory and Machine Cult scrapping | After M04.2, verify roster management, single-use charge grants, confirmed permanent retirement and capacity accounting |
+| M04.2.5 | Ship visual identity | Distinct faction and ship silhouettes, readable at gameplay zoom, integrated with wreckage and effects, benchmarked across graphics presets |
+| M04.3 | Fleet Inventory and Machine Cult scrapping | After M04.2.5, verify roster management, single-use charge grants, confirmed permanent retirement and capacity accounting |
 | M5 | Bases and ally | Physical orbital construction zones, placement, construction, recovery, nonrecursive outpost protection, ally and jam rules tested |
 | M6 | Objectives | Pirates, capture, one-time rewards, transferred ongoing benefits, route fallback |
 | M7 | AI match | Three difficulty profiles, complete match with victory, pause/speed, scripted replay and no hidden state access |
@@ -17,6 +18,16 @@
 
 Prototype roster: Scout, Viper, Explorer, Command Relay, Cutter, Trading Post, Blob Fighter, Battle Blob, Trade Bot, Mech World, Battle Station, Imperial Fighter, Corvette, War World. Use subset quantities for prototype market; full deck at M9. Network contracts and minimal adapter tests begin at M0. Do not defer architecture until M8.
 
+
+## M04.2.5 — Ship visual identity
+
+Schedule after M04.2.4 performance profiling and before M04.3 Fleet Inventory. During M04.2.1, keep destruction effects independent of placeholder geometry so replacement models can reuse them.
+
+- Design original models for the existing roster. Differentiate factions through silhouette, materials and propulsion. Give individual ships within each faction recognizable shapes and role-specific details. Test recognition without color indicators.
+- Use sleek commercial hulls for Trade Federation, exposed machinery for Machine Cult, organic plating for Blob, angular armored hulls for Star Empire and modular utility designs for neutral ships. Reserve salvaged, mismatched armor for future pirate vessels.
+- Test visual length from Scout at 1× through capital ships at 5–6×. Preserve gameplay dimensions, ranges, targeting and movement. Check formation overlap and selection accuracy.
+- Use readable strategic silhouettes, recognizable command-view models and richer cinematic detail. Preserve reduced graphics and tactical fallback support. Verify disabled hulls remain identifiable and distinct from active ships.
+- Compare representative fleet rendering against M04.2.4 benchmarks. Reuse the visual identities in M04.3 inventory icons.
 
 ## M04.3 — Fleet Inventory and Machine Cult scrapping
 
