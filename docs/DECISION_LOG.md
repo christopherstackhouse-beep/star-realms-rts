@@ -42,3 +42,7 @@ Use the existing original hull outlines and the shared canvas effects layer for 
 - Drive presentation from consecutive authorized snapshots and existing loss, Last Stand and redeployment evidence. Prefer missing a transient over replaying history. Enemy retrieval is omitted because loss of coverage and departure are ambiguous.
 - Use projected, reusable paths on the existing combat canvas. This keeps the fallback functional and avoids a material, physics body or light per particle. Spend detail first on larger, central visible hulls. Excess losses get immediate local cues without a playback queue.
 - Use the existing sensor predicate with early exit for public wreckage. Profiling identified unnecessary neighborhood arrays. Outliers remain under investigation. See the [measurements](MILESTONE_04.md#m0421-playtest).
+
+### M04.2.2a · Approved neutral assets before audio
+
+M04.2.1 passed manual gameplay review. The owner approved inspecting the three original GLBs before battlefield integration. Preserve binary hashes and normalize through parent transforms. Reuse the installed Three.js stack and keep presentation state separate from gameplay. Full detail is for inspection until fleet profiling and LOD approval. The [revised sequence](MILESTONE_04.md#revised-order-after-m0421-acceptance) moves faction models and fragmentation ahead of audio, ARIA and performance acceptance. Fleet Inventory and scrapping remain separately scheduled.

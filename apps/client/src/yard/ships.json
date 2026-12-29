@@ -1,0 +1,149 @@
+[
+  {
+    "id": "scout",
+    "name": "Scout",
+    "faction": "Neutral",
+    "path": "/models/neutral/Scout.glb",
+    "version": "1.0",
+    "sha256": "8f7c60f61b95fb1536830e47a700d643fe6d7f98ed9dca80d22d4abbe08822e8",
+    "length": 1,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "Scout_Hull",
+    "engines": [
+      "Scout_Drive_-0.84",
+      "Scout_Drive_0.84"
+    ],
+    "weapons": [],
+    "cargo": [
+      "Scout_Cargo_0.2_-0.73",
+      "Scout_Cargo_0.2_0.73"
+    ],
+    "detachable": [
+      "Scout_Cargo_0.2_-0.73",
+      "Scout_Drive_-0.84",
+      "Scout_Cargo_0.2_0.73",
+      "Scout_Drive_0.84"
+    ],
+    "emissive": [
+      "Lamp",
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Carbon",
+      "impacts": [
+        "Scout_Hull"
+      ],
+      "sensors": []
+    }
+  },
+  {
+    "id": "viper",
+    "name": "Viper",
+    "faction": "Neutral",
+    "path": "/models/neutral/Viper.glb",
+    "version": "1.0",
+    "sha256": "dbf1d56ccbb5781d6ce754dd544b253cc5fb0a950b67ff269376d089ad46ce7c",
+    "length": 1.2,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "Viper_Hull",
+    "engines": [
+      "Viper_Drive_-0.44",
+      "Viper_Drive_0.44"
+    ],
+    "weapons": [
+      "Viper_Cannon-1",
+      "Viper_Cannon1"
+    ],
+    "cargo": [],
+    "detachable": [
+      "Viper_Wing-1",
+      "Viper_Cannon-1",
+      "Viper_Drive_-0.44",
+      "Viper_Fin-1",
+      "Viper_Wing1",
+      "Viper_Cannon1",
+      "Viper_Drive_0.44",
+      "Viper_Fin1"
+    ],
+    "emissive": [
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Carbon",
+      "impacts": [
+        "Viper_Hull"
+      ],
+      "sensors": []
+    }
+  },
+  {
+    "id": "explorer",
+    "name": "Explorer",
+    "faction": "Neutral",
+    "path": "/models/neutral/Explorer.glb",
+    "version": "1.0",
+    "sha256": "c4421fb413d1546738e63a249ff2e751c2e8800eaa55293b30c9df5c5ba6206f",
+    "length": 1.6,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "Explorer_Hull",
+    "engines": [
+      "Explorer_Drive_-0.79",
+      "Explorer_Drive_0.79"
+    ],
+    "weapons": [],
+    "cargo": [
+      "Explorer_Cargo_-0.12_-1.02",
+      "Explorer_Cargo_1.58_-1.02",
+      "Explorer_Cargo_-0.12_1.02",
+      "Explorer_Cargo_1.58_1.02"
+    ],
+    "detachable": [
+      "Explorer_Dish",
+      "Explorer_Cargo_-0.12_-1.02",
+      "Explorer_Cargo_1.58_-1.02",
+      "Explorer_Drive_-0.79",
+      "Explorer_Cargo_-0.12_1.02",
+      "Explorer_Cargo_1.58_1.02",
+      "Explorer_Drive_0.79"
+    ],
+    "emissive": [
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Carbon",
+      "impacts": [
+        "Explorer_Hull"
+      ],
+      "sensors": [
+        "Explorer_Dish"
+      ]
+    }
+  }
+]

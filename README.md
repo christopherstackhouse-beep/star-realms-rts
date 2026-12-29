@@ -1,4 +1,4 @@
-# Star Realms RTS | Milestone 04.1.1
+# Star Realms RTS | Milestone 04.2.2a
 Private fan prototype. Ships now recover automatically at home and share a capacity gate with new deployments. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
 
 Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_04.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
@@ -121,3 +121,7 @@ Run the client and open a sandbox using one of the query strings below. Start pa
 - `?sandbox=effectsVisibility` tests enemy sensors.
 
 See the [playtest guide and performance report](docs/MILESTONE_04.md#m0421-playtest) and [capital sequence](docs/playtest/capital421.mp4).
+
+### M04.2.2a · Interactive Shipyard
+
+Open `?shipyard=true` on the client to inspect the approved Scout, Viper and Explorer GLBs. Use `&ship=viper`, `&compare=neutral` or `&stress=neutral&count=25` for direct access. This preview tool runs independently of gameplay. The battlefield continues to use its existing models. See [Ship assets and inspection controls](docs/SHIP_ASSET_PIPELINE.md) for file validation, attachment locations and performance guidance.

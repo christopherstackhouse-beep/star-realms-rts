@@ -5,7 +5,8 @@
 - **04.0 (accepted)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
 - **04.1 through 04.1.2 (accepted)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
 - **04.2.0** adds persistent damaged hulls, inspection and sensor filtering.
-- **04.2.1 (current)** adds destruction, debris and retrieval effects. Audio and announcements remain future work.
+- **04.2.1 (accepted)** adds destruction, debris and retrieval effects. Audio and announcements remain future work.
+- **04.2.2a (current)** establishes the [3D pipeline and Shipyard](SHIP_ASSET_PIPELINE.md) for three approved models. Gameplay integration is deferred.
 
 Relay construction and other infrastructure gameplay remain outside this increment.
 
@@ -410,3 +411,22 @@ The development page kept four attached canvases, 16 live renderer geometries an
 Pausing avoids redundant world draws and raises median overlay cadence, although 100 and 200 hull P95 intervals increased. Live software rendering remains slow. The five-loss median fell from 12.95 to 9.78 FPS. Twenty and forty losses had worse tail frames despite slightly higher medians. At 100 losses all detail limits were exercised. At most 16 full retrieval scans appeared, with 84 simplified cues. The five-sample peak intervals are noisy. Compare on a physical GPU before retuning these budgets. The mixed simulation coverage case also got slower despite the dense fixed-field improvement. Both combat overruns occurred in the first two ticks, with step/projection times of 73.653/6.680 and 45.187/6.798 ms. This benchmark executes no client visuals.
 
 A production follow-up using Playwright locator actions grew from 7.71 to 12.74 MiB over ten resets with increasing DOM counts. Repeating with in-page clicks, discarding console entries and forcing GC after each reset held DOM nodes at 643 and listeners at 210 on all six resets. The heap snapshot contained no detached canvases. Heap grew from 6.57 to 8.25 MiB with the last increment under 0.05 MiB. The measurement method influences retention. Long-session stability remains unverified.
+
+## Revised order after M04.2.1 acceptance
+
+| Increment | Scope |
+|---|---|
+| 04.2.2a | Asset pipeline and interactive Shipyard |
+| 04.2.2b | Neutral battlefield integration |
+| 04.2.2c | Trade Federation models and integration |
+| 04.2.2d | Machine Cult models and integration |
+| 04.2.2e | Star Empire models and integration |
+| 04.2.2f | Blob models and integration |
+| 04.2.2g | Structural fragmentation and visual consistency |
+| 04.2.3 | Battlefield audio |
+| 04.2.4 | ARIA fleet advisor and tactical notifications |
+| 04.2.5 | Performance optimization and acceptance |
+| 04.3 | Fleet Inventory and Machine Cult scrapping |
+| 04.4 | Guided Play and Incoming Transmissions (proposed) |
+
+M04.2.2a ends with manual inspection of the original neutral GLBs. No battlefield model replacement is authorized in this increment.

@@ -1,0 +1,487 @@
+.yard {
+  --line: #24354a;
+  --text: #a5b9ce;
+  --sea: #80f1dd;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: #0a1120;
+  color: #ebf3ff;
+  font-size: 13px;
+}
+.yard :is(button, select) {
+  font-size: 12px;
+  border: 1px solid #304158;
+  background: #131f31;
+  border-radius: 6px;
+  min-height: 34px;
+  cursor: pointer;
+}
+.yard button:hover,
+.yard button[aria-pressed='true'] {
+  outline: none;
+  color: var(--sea);
+  background: #103137;
+  border-color: #34726f;
+}
+.yard button:focus-visible,
+.yard select:focus-visible {
+  outline: 2px solid var(--sea);
+}
+.yard header,
+.yard footer,
+.yard header nav,
+.yard-logo,
+.yard footer > div,
+.yard-toolbar,
+.yard-names,
+.yard aside h2,
+.yard label,
+.yard dl > div,
+.yard-unit,
+.yard-part {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.yard header,
+.yard footer {
+  padding: 12px 18px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  background: #0c1524;
+}
+.yard header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+.yard a {
+  color: var(--sea);
+  text-decoration: none;
+  font-size: 12px;
+  justify-self: end;
+}
+.yard a:hover {
+  text-decoration: underline;
+}
+.yard-logo svg {
+  color: var(--sea);
+}
+.yard h1 {
+  font-size: 19px;
+}
+.yard small,
+.yard-live,
+.yard-unit span,
+.yard-unit b,
+.yard dd {
+  font:
+    11px ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.yard-logo small {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  margin-left: 4px;
+}
+.yard nav button {
+  border-color: transparent;
+  background: none;
+  padding-inline: 20px;
+  font-weight: 650;
+}
+.yard-work {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.yard aside {
+  width: 255px;
+  padding: 16px;
+  overflow: auto;
+  background: #0c1524f7;
+  border-left: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: #304158 transparent;
+  z-index: 2;
+}
+.yard aside.yard-list {
+  width: 201px;
+  border: 0;
+  border-right: 1px solid var(--line);
+}
+.yard aside h2 {
+  font-size: 14px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.yard aside h2 button {
+  min-height: 30px;
+  padding: 0 9px;
+  color: var(--text);
+  font-size: 18px;
+  background: none;
+  border: 0;
+}
+.yard label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+.yard aside label {
+  margin: 7px 0;
+  justify-content: space-between;
+}
+.yard aside label.yard-check {
+  justify-content: start;
+  min-height: 23px;
+}
+.yard input {
+  accent-color: var(--sea);
+  min-height: auto;
+}
+.yard input[type='range'] {
+  width: 98px;
+  padding: 0;
+}
+.yard input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 3px 2px;
+}
+.yard .yard-unit {
+  margin-top: 9px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 14px 10px;
+}
+.yard-unit div {
+  flex: 1;
+}
+.yard-unit b {
+  color: var(--sea);
+}
+.yard-unit small {
+  display: block;
+  margin-top: 4px;
+  letter-spacing: 0;
+}
+.yard details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.yard summary {
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.yard summary::marker {
+  color: var(--sea);
+}
+.yard details[open] summary {
+  margin-bottom: 14px;
+}
+.yard h3 {
+  margin: 14px 0 8px;
+}
+.yard dl > div {
+  justify-content: space-between;
+  color: var(--text);
+  padding-block: 4px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.yard dd {
+  color: white;
+  letter-spacing: 0;
+}
+.yard-part {
+  margin-bottom: 6px;
+}
+.yard-part button {
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.yard-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 52% 47%, #1b3449 0%, #101d30 48%, #060b16 95%);
+}
+.yard-stage[data-background='Nebula']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1px 1px at 12% 22%, #c0eeff, transparent),
+    radial-gradient(1.4px 1.4px at 73% 85%, #9bc1e2, transparent),
+    radial-gradient(1px 1px at 88% 43%, #fff, transparent);
+  background-size:
+    117px 163px,
+    209px 253px,
+    311px 187px;
+  opacity: 0.47;
+  pointer-events: none;
+}
+.yard-stage[data-background='Black'] {
+  background: black;
+}
+.yard-stage[data-background='Slate'] {
+  background: #48576a;
+}
+.yard-stage[data-background='Midnight'] {
+  background: #070d1b;
+}
+.yard-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  position: absolute;
+}
+.yard-stage canvas:active {
+  cursor: grabbing;
+}
+.yard-toolbar {
+  position: absolute;
+  inset: 16px 18px auto;
+  pointer-events: none;
+}
+.yard-toolbar button {
+  pointer-events: auto;
+}
+.yard-live {
+  margin-right: auto;
+  text-transform: uppercase;
+}
+.yard-live:before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: var(--sea);
+  box-shadow: 0 0 10px #6dfcdf;
+}
+.yard-caption,
+.yard-names,
+.yard-hint {
+  pointer-events: none;
+  position: absolute;
+  bottom: 27px;
+  left: 26px;
+}
+.yard-caption h2 {
+  font-size: clamp(22px, 3vw, 42px);
+  letter-spacing: -0.04em;
+  margin-top: 4px;
+  font-weight: 550;
+}
+.yard-caption small,
+.yard-names small {
+  color: var(--sea);
+  letter-spacing: 0.15em;
+}
+.yard-names {
+  left: 0;
+  right: 0;
+  justify-content: space-evenly;
+  text-align: center;
+  font-size: 16px;
+  bottom: 12%;
+}
+.yard-names strong {
+  width: 30%;
+}
+.yard-names small {
+  display: block;
+  margin-top: 6px;
+}
+.yard small.yard-hint {
+  left: auto;
+  right: 18px;
+  bottom: 13px;
+  letter-spacing: 0;
+}
+.yard-message {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #0b1526ed;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-align: center;
+  line-height: 2;
+}
+.yard footer {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  gap: 20px;
+  overflow: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.yard footer > div + div {
+  margin-left: auto;
+}
+.yard.clean :is(header, aside, footer, .yard-toolbar, .yard-caption, .yard-hint, .yard-names) {
+  display: none;
+}
+.yard .yard-exit {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  opacity: 0;
+}
+.yard .yard-exit:hover,
+.yard .yard-exit:focus-visible {
+  opacity: 1;
+}
+@media (max-width: 1150px) {
+  .yard-logo small,
+  .yard small.yard-hint {
+    display: none;
+  }
+  .yard footer {
+    padding: 8px;
+  }
+  .yard footer > div {
+    gap: 5px;
+  }
+}
+@media (max-width: 980px) {
+  .yard aside {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    box-shadow: 0 0 30px #02081288;
+  }
+  .yard aside.yard-list {
+    left: 0;
+    right: auto;
+  }
+  .yard header {
+    padding: 5px 9px;
+  }
+  .yard nav button {
+    padding-inline: 10px;
+  }
+  .yard-toolbar {
+    inset: 8px 10px auto;
+  }
+  .yard-caption {
+    left: 12px;
+    bottom: 10px;
+  }
+  .yard-names {
+    bottom: 4%;
+    font-size: 13px;
+  }
+  .yard footer {
+    gap: 12px;
+  }
+  .yard footer > div:first-child {
+    position: sticky;
+    left: 0;
+    background: #0c1524;
+  }
+  .yard footer > div:first-child button:last-child {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .yard-logo h1 {
+    display: none;
+  }
+  .yard header {
+    display: flex;
+  }
+  .yard header nav {
+    gap: 2px;
+  }
+  .yard nav button {
+    padding-inline: 6px;
+  }
+  .yard header a {
+    font-size: 10px;
+  }
+  .yard footer > div:first-child {
+    position: static;
+  }
+  .yard-live {
+    font-size: 9px;
+  }
+}
+.yard select {
+  width: auto;
+  flex-shrink: 0;
+}
+.yard footer label {
+  flex: none;
+}
+.yard footer > div {
+  flex-shrink: 0;
+}
+.yard aside select {
+  max-width: 125px;
+}
+.yard .yard-unit {
+  min-height: 66px;
+}
+@media (max-width: 1200px) {
+  .yard footer {
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 10px;
+    align-items: stretch;
+    overflow: visible;
+  }
+  .yard footer > div,
+  .yard footer > div + div {
+    position: static !important;
+    justify-content: safe center;
+    overflow: auto;
+    margin: 0;
+    max-width: 100%;
+  }
+}
+@media (max-width: 980px) and (min-width: 760px) {
+  .yard footer {
+    flex-direction: row;
+    overflow: auto;
+    gap: 12px;
+  }
+  .yard footer > div,
+  .yard footer > div + div {
+    overflow: visible;
+  }
+}
+@media (max-height: 480px) {
+  .yard-caption h2 {
+    font-size: 18px;
+  }
+  .yard-caption small {
+    font-size: 9px;
+  }
+  .yard-toolbar button {
+    min-height: 30px;
+  }
+  .yard-toolbar {
+    inset: 6px 10px auto;
+  }
+}
