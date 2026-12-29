@@ -1,3 +1,4 @@
+import { createDestructionLayer } from './destruction';
 import { createWreckLayer } from './wreckage';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -77,6 +78,12 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     let rendered: readonly ShipProjection[] = session.ships;
     const noSelection = new Set<string>();
     const wrecks = createWreckLayer();
+    const effects = createDestructionLayer();
+    let pausedFrame = '';
+    let previousSelection: ReadonlySet<string> | undefined;
+    let paintedShips: readonly ShipProjection[] | undefined;
+    let sampleFrames = 0;
+    let sampleStart = 0;
     const controls = bindFieldControls(canvas, host, box, camera, session, wrecks, () => currentActions.current, () => rendered, field.homeworlds);
     let width = 0;
     let height = 0;
@@ -130,15 +137,37 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       });
 
       const cinematic = currentActions.current.wrecks.cinematic;
-      paint.draw(camera, rendered, cinematic ? noSelection : currentActions.current.selected, cinematic ? null : session.lastTarget);
+      // Keep the existing WebGL surface while an unchanged sandbox is paused.
+      const selected = cinematic ? noSelection : currentActions.current.selected;
+      const frame = frozen ? [universeTick,width,height,camera.x,camera.y,camera.pitch,camera.yaw,camera.distance,cinematic].join('/') : '';
+      if (!frozen || frame !== pausedFrame || previousSelection !== selected || paintedShips !== session.ships) {
+        paint.draw(camera, rendered, selected, cinematic ? null : session.lastTarget);
+        previousSelection = selected;
+        paintedShips = session.ships;
+        pausedFrame = frame;
+      }
       if (effectsContext) {
         const tickRate = session.current.tickRate;
         effectsContext.clearRect(0, 0, width, height);
-        const count = wrecks.draw(effectsContext, camera, width, height, session.current, currentActions.current.wrecks);
+        const options = currentActions.current.wrecks;
+        const count = wrecks.draw(effectsContext, camera, width, height, session.current, options, (hits,tile) => {
+          effects.draw(effectsContext,camera,width,height,session.current,options,hits,session.effects,tile,!alternate!.hidden);
+        });
+        if (clock) {
+          const fx = Object.values(effects.stats).join(',');
+          if (host!.dataset.fx !== fx) host!.dataset.fx = fx;
+          sampleFrames++;
+          if (now-sampleStart>500) {
+            host!.dataset.paintFps = String(Math.round(1000*sampleFrames/(now-sampleStart)));
+            sampleFrames=0;
+            sampleStart=now;
+          }
+        }
         if (host!.dataset.wrecks !== String(count)) host!.dataset.wrecks = String(count);
         const stats = drawCombatEffects(effectsContext, camera, width, height, rendered, currentActions.current.selected,
           session.current.combatEffects, tickRate, universeTick / tickRate +
-          (frozen ? 0 : Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000), currentActions.current.wrecks.cinematic);
+          (frozen ? 0 : Math.min(1/tickRate, Math.max(0, now - observedAt) * (clock?.speed ?? 1) / 1000)),
+          cinematic,session.effects.stands,options.still);
         const { marker, trainingFlags } = currentActions.current;
         const flags = trainingFlags ? [trainingFlags.home, trainingFlags.fleet] : [marker];
         for (const flag of flags) {
@@ -189,6 +218,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         host!.dataset.cameraPitch = camera.pitch.toFixed(4);
       }
       if (import.meta.env.DEV) {
+        host!.dataset.frameTick = String(universeTick);
         if (!sampleTime) sampleTime = now;
         frames += 1;
         if (now - sampleTime >= 500) {

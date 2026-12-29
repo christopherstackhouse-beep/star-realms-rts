@@ -46,6 +46,22 @@ class SpatialShips {
     return `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)}`;
   }
 
+  // A projection needs one witness, not a materialized array of all neighbors.
+  sensed(owner: PlayerId, at: Point, radius: number) {
+    const left = Math.floor((at.x-radius)/cellSize)*cellSize;
+    const top = Math.floor((at.y-radius)/cellSize)*cellSize;
+    for (let y=top; y<=at.y+radius; y+=cellSize) {
+      for (let x=left; x<=at.x+radius; x+=cellSize) {
+        const bucket = this.cells.get(this.key(x,y));
+        if (!bucket) continue;
+        for (const s of bucket) {
+          if (s.owner === owner && 'ship' in s && distance(at,s.position) <= sensorRange(s.ship.unit)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   nearby(origin: Point, radius: number, excludeOwner?: PlayerId): Entity[] {
     const result: Entity[] = [];
     const left = Math.floor((origin.x - radius) / cellSize) * cellSize;
@@ -515,7 +531,8 @@ export class Combat {
       if (s.owner === owner || s.combat.disabledAt === null) continue;
       if (range === undefined) range = this.ships.reduce((max, p) => p.owner === owner && p.combat.disabledAt === null
         ? Math.max(max, sensorRange(p.unit)) : max, 0);
-      if (this.covers(owner, s.position, range)) {
+      if (distance(this.homes[owner].position,s.position) <= rules.homeworldSensor ||
+          (range > 0 && this.grid.sensed(owner,s.position,range))) {
         hulls.push({ x: s.position.x, y: s.position.y, unitId: s.unit.id, heading: s.heading });
       }
     }

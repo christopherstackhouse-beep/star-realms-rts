@@ -23,6 +23,7 @@ export interface Hull {
   heading: number;
   job?: RecoveryEntry;
 }
+export const publicKey = (h: Point & { unitId: string }) => h.unitId+'/'+h.x+'/'+h.y;
 export const lossKey = (j: RecoveryEntry) => j.shipId + '@' + j.orderedTick;
 export function hulls(view: PlayerProjection, units: WreckOptions['units']) {
   const result: Hull[] = [];
@@ -30,7 +31,7 @@ export function hulls(view: PlayerProjection, units: WreckOptions['units']) {
     result.push({ key: lossKey(job), unit: units.get(job.unitId)!, job, anchor: job.loss, heading: job.lossHeading ?? 0 });
   }
   for (const h of view.enemyWreckage) {
-    result.push({ key: h.unitId + '/' + h.x + '/' + h.y, unit: units.get(h.unitId)!, anchor: h, heading: h.heading });
+    result.push({ key: publicKey(h), unit: units.get(h.unitId)!, anchor: h, heading: h.heading });
   }
   return result;
 }
@@ -74,7 +75,7 @@ function outline(points: number[][]) {
   path.closePath();
   return path;
 }
-interface Hit { x: number; y: number; hull: Hull; radius: number }
+export interface Hit { scale: number; angle: number; x: number; y: number; hull: Hull; radius: number }
 export function createWreckLayer() {
   const shapes = [outline(SHAPES.scout), outline(SHAPES.viper)];
   const fracture = new Path2D('M-.52 -1.3 L.03 -.36 L-.32 -.1 L.26 .18 L-.1 .36 L.28 1.3');
@@ -147,7 +148,7 @@ export function createWreckLayer() {
     return nearest;
   }
   function draw(ctx: CanvasRenderingContext2D, rig: BattlefieldCamera, width: number, height: number,
-    view: PlayerProjection, opts: WreckOptions) {
+    view: PlayerProjection, opts: WreckOptions, effects: (hits: Hit[],tile: typeof sprite)=>void) {
     if (snapshot !== view) {
       objects = hulls(view, opts.units);
       if (!objects.length) sprites.clear();
@@ -167,14 +168,17 @@ export function createWreckLayer() {
       const unit = hull.unit;
       const r = far ? 5 : Math.max(6, (7+unit.hull*2) * height * 1.207 / rig.distance);
       const radius = Math.max(15, r*1.4);
+      const angle = p.angle + rig.yaw;
       const old = hits[count];
       if (old) {
+        old.angle = angle;
+        old.scale = r;
         old.x = x;
         old.y = y;
         old.hull = hull;
         old.radius = radius;
       }
-      else hits.push({ x,y,hull,radius });
+      else hits.push({ x,y,hull,radius,scale:r,angle });
       count++;
       // Keep all contacts inspectable, but share a glyph in dense strategic cells.
       if (far) {
@@ -197,6 +201,7 @@ export function createWreckLayer() {
       ctx.restore();
     }
     hits.length = count;
+    effects(hits,sprite);
     if (opts.cinematic) return rendered;
     const hover = pointer && pick(pointer);
     ctx.save();

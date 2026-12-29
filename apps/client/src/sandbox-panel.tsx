@@ -1,3 +1,4 @@
+import { limits } from './effect-profiles';
 import { RecoveryPanel } from './recovery-panel';
 import { useEffect, useState } from 'react';
 import { combatScenarios, sensorRange, weaponPeriod, weaponRange } from '@star-realms/simulation';
@@ -67,6 +68,9 @@ export function SandboxPanel({ wrecks, selection, scenario, onScenario, restart,
     ? `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} ${units.get(asset.unitId)?.name ?? asset.unitId} (${asset.id.split('-').at(-1)})`
     : `${asset.owner === 'a' ? 'Friendly' : 'Hostile'} homeworld`;
   const trial = 'recovery' in combatScenarios[scenario].setup;
+  const showEffects = ['destructionScale','factionEffects','capitalDestruction','massDestruction','retrieval','lastStandEffects','effectsVisibility'].includes(scenario);
+  const active = session.current.ships.filter(s=>s.owner==='a');
+  const disable = (ids: string[]) => session.recoveryAction({kind:'disable',ids});
   const finished = session.current.outcome !== 'playing';
   const entries = showLog ? session.getSandboxLog() : [];
 
@@ -129,10 +133,28 @@ export function SandboxPanel({ wrecks, selection, scenario, onScenario, restart,
       </button>}
       <a href="?">Leave sandbox</a>
     </section>
-    {scenario === 'wreckageVisibility' && <div className="sandbox-controls button-pair">
+    {showEffects && <section className="sandbox-controls fx-lab" aria-label="Effects lab">
+      <h3>Effects lab</h3>
+      <div className="recovery-grid">
+        <button disabled={!paused} onClick={()=>session.advanceTicks(1)}>Step 0.05 s</button>
+        <button disabled={!paused} onClick={()=>session.advanceTicks(5)}>Step 0.25 s</button>
+        {scenario === 'massDestruction' && [5,10,20].map(n=>
+          <button key={n} disabled={active.length<n} onClick={()=>disable(active.slice(0,n).map(s=>s.id))}>Disable {n}</button>)}
+        {scenario === 'effectsVisibility' && <button onClick={()=>session.recoveryAction({kind:'enemy-loss'})}>Disable enemy</button>}
+        {!['effectsVisibility','massDestruction'].includes(scenario) && combatScenarios[scenario].setup.ships.slice(0,scenario==='retrieval'?3:6)
+          .map((s,i)=> {
+            const id = 'a-sandbox-'+(i+1);
+            return s.owner==='a' && <button key={id} disabled={!active.some(a=>a.id===id)} onClick={()=>disable([id])}>
+              Disable {units.get(s.unitId)?.name}</button>;
+          })}
+        {scenario === 'retrieval' && <button onClick={()=>disable(['a-sandbox-1','a-sandbox-2','a-sandbox-3'])}>Disable trio</button>}
+      </div>
+    </section>}
+    {(scenario === 'wreckageVisibility' || scenario === 'effectsVisibility') && <div className="sandbox-controls button-pair">
       <button onClick={() => session.recoveryAction({ kind: 'picket', near: false })}>Withdraw sensor</button>
       <button onClick={() => session.recoveryAction({ kind: 'picket', near: true })}>Restore sensor</button>
     </div>}
+    {showEffects && <EffectStats options={wrecks} />}
     {trial && <WreckStats session={session} options={wrecks} />}
     {trial && <RecoveryPanel capacityDrill={scenario === 'reinforcementOrders'} forward={scenario === 'forwardRally'} session={session} selection={selection} units={units} />}
     {inspected && unit && (
@@ -177,5 +199,35 @@ function WreckStats({ session, options }: { session: BattlefieldSession; options
     <summary>Wreckage diagnostics</summary>
     {open && <p>Friendly {v.disabledShips.length} · Visible enemy {v.enemyWreckage.length}<br/>
       {stats} · {options.quality}<br/>Inspection {options.selected ?? 'none'} · {job?.blocked ?? job?.state}</p>}
+  </details>;
+}
+
+function EffectStats({ options }: { options: import('./wreckage').WreckOptions }) {
+  const [open,setOpen] = useState(false);
+  const [text,setText] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const timer = setInterval(() => {
+      const data = document.querySelector<HTMLElement>('.frontier')?.dataset;
+      if (!data?.fx) return;
+      const [seq,detail,fragments,sparks,arcs,retrieval,lights,simple] = data.fx.split(',');
+      const distance = Number(data.cameraDistance);
+      const far = !options.cinematic && distance>3300;
+      const quality = data.renderer==='fallback' && options.quality==='high' ? 'medium' : options.quality;
+      const max = limits(quality,options.still,far);
+      setText([
+        data.paintFps + ' FPS · ' + quality + ' · ' + (far?'Strategic':options.cinematic || distance<1050?'Cinematic':'Command'),
+        'Sequences '+seq+'/'+max.sequences+' · Detailed '+detail+'/'+max.detailed,
+        'Fragments '+fragments+'/'+max.fragments+' · Particles '+sparks+'/'+max.sparks,
+        'Retrievals '+retrieval+'/'+max.retrievals+' · Arcs '+arcs+'/'+max.arcs,
+        'Local glows '+lights+'/'+max.lights+' · Dynamic lights 0',
+        'Simplified '+simple,
+      ].join('\n'));
+    },200);
+    return () => clearInterval(timer);
+  },[open,options.quality,options.still,options.cinematic]);
+  return <details className="sandbox-controls" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>Effects diagnostics</summary>
+    {open && <p style={{whiteSpace:'pre-line'}}>{text}</p>}
   </details>;
 }

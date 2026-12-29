@@ -56,3 +56,9 @@ Hover for a repair summary, then click or tap a damaged hull for live details. A
 Progress bars appear on hover, during inspection or while Recovery is open. CAP means a capacity wait and PAD a berth wait. No enemy bar is drawn. Strategic view uses broken diamonds with dense cells sharing a symbol. Settings can hide these symbols outside focused inspection and Recovery. Command and cinematic zoom show fractured hulls. Hide HUD removes informational overlays while retaining the physical hulls. The tactical fallback uses the same artwork and interaction.
 
 Reduced graphics defaults on for coarse pointers or reduced-motion devices and forces low detail. Low omits motion and plating, medium adds motion and plating, high adds keel and damage details. Reduce wreckage motion independently freezes cosmetic rotation and drift. Settings persist in local storage when available.
+
+### M04.2.1 · Effects review
+
+The pinned pause control and elapsed clock remain visible while scrolling the sandbox controls. Speed includes 0.25× and 0.5×. Paused single and five-tick steps, named loss buttons and Reset scenario support repeated comparisons. Expand Effects diagnostics for paint FPS, camera, effective quality, current counts against caps and simplified cues. A simplified sequence can also count toward the sequence cap. These diagnostics use the existing floating panel.
+
+Strategic distance uses compact cues. Command view scales down fragment and spark density, close and cinematic views allow full detail. Hide HUD removes game controls for capture. Escape restores them. Wreckage detail controls effects too. Reduced graphics selects Low, tactical fallback caps High at Medium. Reduce wreckage motion replaces traveling effects with gentle local fades and suppresses animated arcs. No camera shake. Debris and retrieval echoes have no pointer or touch targets.

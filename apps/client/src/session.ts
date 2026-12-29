@@ -5,6 +5,7 @@ import { LocalMatchAdapter, Match } from '@star-realms/simulation';
 import { combatScenarios, wreckField } from '@star-realms/simulation';
 import type { Catalog, CombatScenarioId, RecoveryAction } from '@star-realms/simulation';
 
+import { EffectHistory } from './effect-profiles';
 import { SandboxClock } from './sandbox-clock';
 
 const PLAYER = 'a';
@@ -21,9 +22,11 @@ export class BattlefieldSession {
   private readonly waiting: CommandPayload[] = [];
   private hud: PlayerProjection;
   private developmentVisibility = false;
+  private readonly burst: number;
   private readonly stress: boolean;
   readonly sandboxClock: SandboxClock | null;
   private reveal = false;
+  readonly effects: EffectHistory;
   current: PlayerProjection;
   previous: readonly ShipProjection[];
   ships: readonly ShipProjection[];
@@ -38,7 +41,17 @@ export class BattlefieldSession {
     this.stress = localStress;
     const count = import.meta.env.DEV && scenario === 'massWreckage'
       ? Number(new URLSearchParams(location.search).get('hulls')) : 0;
-    const benchmark = [25,100,200].includes(count) ? {
+    const burst = import.meta.env.DEV && scenario === 'massWreckage'
+      ? Number(new URLSearchParams(location.search).get('burst')) : 0;
+    this.burst = [5,20,40,100].includes(burst) ? burst : 0;
+    const benchmark = this.burst ? {
+      ships: [
+        ...wreckField(this.burst,Math.ceil(Math.sqrt(this.burst))),
+        ...Array.from({ length: 8 }, (_,i) => ({ owner: i < 4 ? 'a' as const : 'b' as const,
+          unitId: 'viper', x: i < 4 ? 1810 : 1990, y: 1950 + (i%4)*38 })),
+      ],
+      recovery: { extra: 400 },
+    } : [25,100,200].includes(count) ? {
       ships: wreckField(count+8, count > 100 ? 16 : 10).map(s => ({
         ...s, x: 1900+(s.x-1900)*.54, y: 2000+(s.y-2000)*.54,
       })),
@@ -49,6 +62,7 @@ export class BattlefieldSession {
       ...(scenario ? { sandbox: benchmark ?? combatScenarios[scenario].setup } : {}),
     }));
     this.current = this.adapter.getProjection(PLAYER);
+    this.effects = new EffectHistory(this.current,new Map(catalog.units.map(u=>[u.id,u])));
     this.hud = this.current;
     this.sandboxClock = scenario ? new SandboxClock(this.current.tickRate) : null;
     this.developmentVisibility = localStress;
@@ -111,6 +125,14 @@ export class BattlefieldSession {
     this.publish();
   }
 
+  advanceTicks(n: number) {
+    if (!this.sandboxClock?.paused) return;
+    const now = performance.now();
+    for (let i=0;i<n;i++) this.advance(now);
+    this.previous = this.ships;
+    this.publish();
+  }
+
   advanceSecond() {
     const now = performance.now();
     this.sandboxClock?.advanceSecond(() => this.advance(now));
@@ -127,6 +149,13 @@ export class BattlefieldSession {
 
   advance(now: number) {
     if (this.sandboxClock && this.current.outcome !== 'playing') return;
+    if (import.meta.env.DEV && this.burst) {
+      if (this.current.tick === 5) this.adapter.sandboxRecovery({ kind: 'disable',
+        ids: this.current.ships.filter(s => s.owner === 'a').slice(0,this.burst).map(s => s.id) });
+      if (this.current.tick === 85) for (let i=0;i<this.burst;i++) {
+        this.adapter.sandboxRecovery({ kind: 'instant', recurring: false });
+      }
+    }
     const action = this.waiting.shift();
     let probed = false;
     if (action) {
@@ -167,6 +196,7 @@ export class BattlefieldSession {
     this.maxStepMs = Math.max(this.maxStepMs, this.stepMs);
     this.previous = this.ships;
     this.current = this.adapter.getProjection(PLAYER);
+    this.effects.update(this.current);
     this.ships = this.visibleShips();
     const receipt = this.current.lastPurchase;
     if (receipt?.tick === this.current.tick) {

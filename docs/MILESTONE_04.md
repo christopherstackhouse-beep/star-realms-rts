@@ -4,7 +4,8 @@
 
 - **04.0 (accepted)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
 - **04.1 through 04.1.2 (accepted)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
-- **04.2.0 (current)** adds persistent damaged hulls, inspection and sensor filtering. Later increments cover cinematic effects, audio, advisor announcements and final profiling.
+- **04.2.0** adds persistent damaged hulls, inspection and sensor filtering.
+- **04.2.1 (current)** adds destruction, debris and retrieval effects. Audio and announcements remain future work.
 
 Relay construction and other infrastructure gameplay remain outside this increment.
 
@@ -317,3 +318,95 @@ Ten of 4,911 measured ticks exceeded 50 ms. Nine occurred during combat and one 
 In an earlier desktop pass that redrew all vector details, median FPS for 25, 100 and 200 command-view losses was 35.21, 26.46 and 16.56. The initial 200-hull roster and strategic runs reached 20.83 and 24.75. That pass stopped when HUD hiding removed the performance readout. The final instrumentation reads scene counters independently of HUD visibility. Caching per-design artwork improved the measured 200-hull case to 28.99 FPS. Desktop missed 60 FPS. Reduced touch was near 30 FPS, with occasional long frames in both profiles.
 
 Each profile kept four attached canvases, six cached hull tiles and eight operational ships. Command-view WebGL resource counts returned to their original values after resets. No growth was observed in these counters. This does not prove absence of retained browser or driver memory. A hardware GPU and physical device run remain necessary for performance acceptance.
+
+## M04.2.1 playtest
+
+Use the query strings on the client. Pause freezes simulation time. A loss action itself advances one tick while paused. Use Step 0.05 s for one tick, Step 0.25 s for five or Advance 1 second for twenty. Reset between runs. Check at 0.25×, 0.5×, 1×, 2× and 5×.
+
+| Size | Example | Duration (s) | High close fragments | Ignitions | Retrieval (s) |
+|---|---|---:|---:|---:|---:|
+| Scout | Scout, Explorer | 0.5 | 3 | 1 | 0.60 |
+| Fighter | Viper | 0.8 | 4 | 1 | 0.72 |
+| Corvette | Corvette | 1.2 | 7 | 2 | 0.84 |
+| Destroyer | Trade Escort | 1.8 | 10 | 3 | 0.96 |
+| Cruiser | Flagship | 2.5 | 15 | 4 | 1.08 |
+| Capital | Dreadnaught | 3.5 | 22 | 5 | 1.20 |
+
+All 31 ship designs use the existing physical size band with client-only overrides for local attachment geometry. Fragment counts are emitted targets. Pieces tumble, slow and fade over roughly 2–4, 4–8 or 6–12 seconds, with a 12-second cutoff from the loss. Sparks last up to a second. Occasional residual arcs or organic glows become more frequent on larger hulls. The persistent hull remains available during repair and reserve.
+
+1. `?sandbox=destructionScale` — disable individually and together. Compare [six sizes](playtest/fx-destructionScale.jpg), inspect the wrecks, then use `?sandbox=wreckageNavigation` to watch a fleet cross losses.
+2. `?sandbox=factionEffects` — compare [initial failures](playtest/fx-factionEffects.jpg) and [secondary bursts](playtest/fx-cascades.jpg) in the [faction video](playtest/factions421.mp4). Across the top, Neutral Viper throws pale sparks and metal, Blob Destroyer sheds green plasma and irregular tissue, Trade Escort loses a collapsing cyan shield. Below, Machine Cult Battle Mech sprays amber sparks and mechanical pieces, Star Empire Corvette ejects armor around a directional hot flare.
+3. `?sandbox=capitalDestruction` — compare the [stepped video](playtest/capital421.mp4) with normal play. Try Hide HUD, Escape and instant repair mid-burst. Repeat after reset.
+4. `?sandbox=massDestruction` — compare groups of 5, 10, 20 and [all 48](playtest/fx-massDestruction.jpg) at each quality. Check diagnostics and Recovery, then strategic zoom, reduced motion, fallback and touch.
+5. `?sandbox=retrieval` — disable trio and wait for timed launches. Repeat with Lose relay and three instant repairs. Expect reserve until Add relay. Check the [scan on a capital](playtest/fx-retrieval.jpg). The afterimage must ignore taps.
+6. `?sandbox=lastStandEffects` — disable Viper then Explorer. Only the latter should show the segmented wave with a live target. Compare the combat log.
+7. `?sandbox=effectsVisibility` — disable enemy then withdraw and restore. Reset, withdraw before disabling and restore. Expect a quiet wreck in both cases. Withdraw through launch for 21 seconds. Verify no scan or repair details.
+
+Capital frames in simulated seconds from impact, captured on the built client. The video samples every two ticks at 10 fps with instant repair after the primary sequence.
+
+[0 impact](playtest/fx-capital-0.jpg) · [0.25 secondary](playtest/fx-capital-5.jpg) · [0.75 engines](playtest/fx-capital-15.jpg) · [1.25 discharge](playtest/fx-capital-25.jpg) · [1.75 core](playtest/fx-capital-35.jpg) · [2.25 armor](playtest/fx-capital-45.jpg) · [3 dissipation](playtest/fx-capital-60.jpg) · [3.5 hull](playtest/fx-capital-70.jpg)
+
+### Visual ceilings
+
+| Quality | Density | Sequences / detailed | Pieces | Sparks incl. scan | Arcs | Scans | Local glows |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| High | 100% | 32 / 10 | 180 | 280 | 12 | 16 | 6 |
+| Medium | 60% | 32 / 6 | 108 | 168 | 7 | 16 | 3 |
+| Low | 25% | 32 / 2 | 45 | 70 | 0 | 16 | 0 |
+
+These conservative starting limits bound canvas work on the software renderer. No dynamic lights are allocated. Local glows count highlighted explosions. Command view and reduced detail use 70% of preset particle density. Offscreen hulls cost no particle draws. Over-budget events simplify to a single burst or compact local cue. Strategic and reduced-motion views use local fades only. See [architecture](ARCHITECTURE.md) for projection rules and socket conventions.
+
+### M04.2.1 measurements
+
+The comparison starts at 6465b1e with the same development workload hooks. The browser and simulation runs were separate on this four-CPU cloud host. These are single runs per revision. Earlier published measurements used a different session.
+
+#### Projection investigation
+
+Run `node --cpu-prof --import tsx tests/projection-benchmark.ts`. In a fixed field of 200 losses with 80 opposing sensors, 188 public hulls remained visible. Across 2,400 projection pairs without stepping, median/P95/P99/worst in ms changed from 2.426/5.834/9.591/74.311 to 0.550/3.696/7.030/71.815. Two pairs exceeded 50 ms on each revision. The spatial neighborhood routine had 2,126 self samples before and 12 after. The new query stops at the first exact sensor witness instead of allocating all nearby entities per wreck. The homeworld check is unchanged. This explains sustained cost. Neither profile isolates the cause of the two individual stalls. Allocation, runtime pauses and host scheduling remain possible contributors.
+
+#### Simulation
+
+Run `npx tsx tests/wreckage-benchmark.ts`. Each timed tick includes both player projections. Each side of → gives median / P95 / P99 / worst in ms. The last column counts ticks over 50 ms.
+
+| Fixture | Ticks per build | 04.2.0 → 04.2.1 | >50 |
+|---|---:|---|---|
+| combat | 400 | 4.883 / 12.087 / 24.923 / 135.383 → 5.437 / 15.762 / 26.874 / 80.334 | 2 → 2 |
+| repair | 399 | 0.234 / 4.494 / 7.012 / 22.11 → 0.145 / 2.828 / 5.308 / 7.481 | 0 → 0 |
+| disable | 20 | 2.666 / 6.018 / 13.81 / 13.81 → 2.225 / 10.248 / 15.553 / 15.553 | 0 → 0 |
+| launch | 20 | 6.218 / 9.957 / 12.607 / 12.607 → 5.723 / 18.842 / 22.048 / 22.048 | 0 → 0 |
+| reserve | 400 | 0.169 / 2.35 / 3.94 / 9.732 → 0.149 / 1.708 / 3.804 / 7.501 | 0 → 0 |
+| coverage | 398 | 0.356 / 2.763 / 5.329 / 6.111 → 0.445 / 3.428 / 5.344 / 27.906 | 0 → 0 |
+| Total | 1637 | | 2 → 2 |
+
+#### Browser playback
+
+Run the client dev server on 5173 and `npx tsx tests/effects-browser.ts`. Chromium with SwiftShader at 1280×800, High, command distance. No physical GPU or mobile hardware was tested. Static cases measure paused combat canvas paints, which can reuse the WebGL surface on this revision. Live runs add eight opposing combatants split between two sides, force losses at tick 6 and request instant repairs at tick 86. Burst spans ticks 6–85, peak samples ticks 6–21 and 38–47, retrieval samples 86–111. Counts are independent observed maxima for each interval. The clock can advance multiple ticks between paints. Small windows often have identical tail percentiles and maxima.
+
+Each timing cell gives sample count / median FPS / P95 / P99 / worst frame ms. Peaks give sequences / detailed / pieces / sparks / arcs / scans / highlighted explosions / simplified. Calls are last sampled WebGL calls before → after. Canvas operations are excluded.
+
+| Case | 04.2.0 | 04.2.1 | Peaks | Calls |
+|---|---|---|---|---|
+| hulls=25 static | 48 / 13.79 / 153.1 / 173.4 / 173.4 | 126 / 47.17 / 114.3 / 156 / 210.1 | 0/0/0/0/0/0/0/0 | 18 → 18 |
+| hulls=100 static | 49 / 13.21 / 97.6 / 107.9 / 107.9 | 138 / 56.82 / 118.7 / 155.1 / 172.8 | 0/0/0/0/0/0/0/0 | 18 → 18 |
+| hulls=200 static | 42 / 11.53 / 117.6 / 210 / 210 | 104 / 41.67 / 133.2 / 154.4 / 160.7 | 0/0/0/0/0/0/0/0 | 18 → 18 |
+| hulls=200&panel static | 45 / 11.72 / 103.1 / 162.6 / 162.6 | 128 / 37.74 / 42.3 / 96.9 / 104.6 | 0/0/0/0/0/0/0/0 | 18 → 18 |
+| burst=5 burst | 41 / 12.95 / 185.2 / 232.3 / 232.3 | 36 / 9.78 / 170.9 / 204.3 / 204.3 | 5/5/21/80/5/0/5/0 | 18 → 18 |
+| burst=5 peak | 14 / 13.3 / 185.2 / 185.2 / 185.2 | 9 / 7.65 / 204.3 / 204.3 / 204.3 | 5/5/21/80/5/0/5/0 | 18 → 18 |
+| burst=5 retrieval | 10 / 6.37 / 240.5 / 240.5 / 240.5 | 12 / 12.87 / 160.8 / 160.8 / 160.8 | 0/0/0/67/0/5/0/0 | 19 → 19 |
+| burst=20 burst | 21 / 5.01 / 243.4 / 323.9 / 323.9 | 23 / 5.57 / 330.6 / 522.4 / 522.4 | 20/10/123/280/8/0/6/10 | 18 → 18 |
+| burst=20 peak | 6 / 5.01 / 243.4 / 243.4 / 243.4 | 5 / 3.08 / 522.4 / 522.4 / 522.4 | 20/10/102/280/7/0/6/10 | 18 → 18 |
+| burst=20 retrieval | 8 / 5.8 / 243.8 / 243.8 / 243.8 | 7 / 5.61 / 211 / 211 / 211 | 0/0/5/244/1/16/0/4 | 19 → 19 |
+| burst=40 burst | 18 / 3.86 / 428.2 / 428.2 / 428.2 | 19 / 4.26 / 506.2 / 506.2 / 506.2 | 32/10/180/280/12/0/6/31 | 18 → 18 |
+| burst=40 peak | 5 / 2.73 / 428.2 / 428.2 / 428.2 | 5 / 2.77 / 506.2 / 506.2 / 506.2 | 32/10/180/280/11/0/6/31 | 18 → 18 |
+| burst=40 retrieval | 5 / 3.8 / 324.4 / 324.4 / 324.4 | 6 / 4.51 / 329.5 / 329.5 / 329.5 | 0/0/5/256/0/16/0/24 | 19 → 19 |
+| burst=100 burst | 16 / 3.1 / 554.8 / 554.8 / 554.8 | 16 / 3.36 / 383.7 / 383.7 / 383.7 | 32/10/180/280/12/0/6/93 | 18 → 18 |
+| burst=100 peak | 5 / 3.36 / 476.3 / 476.3 / 476.3 | 5 / 3.29 / 375.3 / 375.3 / 375.3 | 32/10/180/280/12/0/6/93 | 18 → 18 |
+| burst=100 retrieval | 2 / 3.76 / 281.8 / 281.8 / 281.8 | 5 / 3.69 / 284.7 / 284.7 / 284.7 | 0/0/0/280/1/16/0/84 | 19 → 19 |
+
+After forced garbage collection, JS heap in MiB for the initial mass field and six loss/reset cycles was 19.08, 20.06, 20.67, 21.32, 22.11, 22.66, 23.15.
+
+The development page kept four attached canvases, 16 live renderer geometries and 43 materials at every reset. The heap increase warrants separate production checks. These counters describe the current renderer and do not establish a bound on whole-process GPU memory.
+
+Pausing avoids redundant world draws and raises median overlay cadence, although 100 and 200 hull P95 intervals increased. Live software rendering remains slow. The five-loss median fell from 12.95 to 9.78 FPS. Twenty and forty losses had worse tail frames despite slightly higher medians. At 100 losses all detail limits were exercised. At most 16 full retrieval scans appeared, with 84 simplified cues. The five-sample peak intervals are noisy. Compare on a physical GPU before retuning these budgets. The mixed simulation coverage case also got slower despite the dense fixed-field improvement. Both combat overruns occurred in the first two ticks, with step/projection times of 73.653/6.680 and 45.187/6.798 ms. This benchmark executes no client visuals.
+
+A production follow-up using Playwright locator actions grew from 7.71 to 12.74 MiB over ten resets with increasing DOM counts. Repeating with in-page clicks, discarding console entries and forcing GC after each reset held DOM nodes at 643 and listeners at 210 on all six resets. The heap snapshot contained no detached canvases. Heap grew from 6.57 to 8.25 MiB with the last increment under 0.05 MiB. The measurement method influences retention. Long-session stability remains unverified.

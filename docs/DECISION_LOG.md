@@ -36,3 +36,9 @@ Manual testing confirmed that changing future orders could pull assembled ships 
 M04.1.2 passed manual playtesting. Keep the disabled contract as the only source of wreckage. Successful launch ends the loss, even during the disablement tick. A completed repair can still leave a hull on the map. The owner's visual uses recovery data. An opponent sees only a currently sensed silhouette. Enemy orientation animates on the shared clock at the loss point to avoid transmitting a private timestamp.
 
 Use the existing original hull outlines and the shared canvas effects layer for both renderers. The sensor grid, weapons and navigation never receive a new entity. The provisional motion profiles and graphics choices are client presentation only. Cinematic destruction and retrieval, sound, advisor messages, final performance tuning and permanent scrapping remain separate increments.
+
+### M04.2.1 · Bounded client effects
+
+- Drive presentation from consecutive authorized snapshots and existing loss, Last Stand and redeployment evidence. Prefer missing a transient over replaying history. Enemy retrieval is omitted because loss of coverage and departure are ambiguous.
+- Use projected, reusable paths on the existing combat canvas. This keeps the fallback functional and avoids a material, physics body or light per particle. Spend detail first on larger, central visible hulls. Excess losses get immediate local cues without a playback queue.
+- Use the existing sensor predicate with early exit for public wreckage. Profiling identified unnecessary neighborhood arrays. Outliers remain under investigation. See the [measurements](MILESTONE_04.md#m0421-playtest).

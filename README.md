@@ -107,3 +107,17 @@ Try [forward staging](?sandbox=forwardRally), [repair and reserve](?sandbox=rein
 Start with [Basic Wreckage](?sandbox=wreckage). Disable a ship and click or tap its damaged hull. Open Recovery to highlight friendly losses. Ships waiting for a berth or capacity keep their wreckage until they launch. Enemy wreckage is sensor-limited and carries no repair data. Settings controls detail, strategic symbols and motion.
 
 Try [Mass Wreckage](?sandbox=massWreckage), [Capacity](?sandbox=wreckageCapacity), [Visibility](?sandbox=wreckageVisibility) and [Navigation](?sandbox=wreckageNavigation). See the [checklist and measurements](docs/MILESTONE_04.md#persistent-wreckage).
+
+### M04.2.1 · Destruction and retrieval
+
+Run the client and open a sandbox using one of the query strings below. Start paused, disable a ship, then step by 0.05 or 0.25 seconds or resume at 0.25× through 5×. Reset scenario clears the effects. Settings → Wreckage detail and Reduce wreckage motion apply to both persistent hulls and effects.
+
+- `?sandbox=destructionScale` compares six sizes.
+- `?sandbox=factionEffects` compares five visual styles.
+- `?sandbox=capitalDestruction` shows the full Dreadnaught sequence.
+- `?sandbox=massDestruction` supports groups of 5, 10, 20 or 48.
+- `?sandbox=retrieval` tests repair and capacity.
+- `?sandbox=lastStandEffects` compares an ordinary loss with the Explorer.
+- `?sandbox=effectsVisibility` tests enemy sensors.
+
+See the [playtest guide and performance report](docs/MILESTONE_04.md#m0421-playtest) and [capital sequence](docs/playtest/capital421.mp4).

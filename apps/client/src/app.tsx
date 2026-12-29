@@ -45,7 +45,8 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const [camera] = useState(() => {
     const rig = new BattlefieldCamera(field.width, field.height, field.homeworlds.find(home => home.id === 'a')!);
     if (scenario) {
-      rig.setPreset(scenario === 'ranges' || scenario === 'harassment' || 'recovery' in combatScenarios[scenario].setup ? 'command' : 'cinematic');
+      rig.setPreset(['capitalDestruction','factionEffects','destructionScale','lastStandEffects'].includes(scenario) ? 'cinematic' :
+        scenario === 'ranges' || scenario === 'harassment' || 'recovery' in combatScenarios[scenario].setup ? 'command' : 'cinematic');
       rig.focus(combatScenarios[scenario].focus);
       rig.update(1);
     }

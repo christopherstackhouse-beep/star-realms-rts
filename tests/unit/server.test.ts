@@ -1,3 +1,4 @@
+import { EffectHistory } from '../../apps/client/src/effect-profiles';
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import { matchMaker } from '@colyseus/core';
@@ -424,6 +425,55 @@ it('sends only currently covered public hulls across two live connections', asyn
       expect(friendly!.enemyWreckage).toEqual(tick === 2 ? [publicHull] : []);
       expect(JSON.stringify(friendly)).not.toContain('b-sandbox-3');
       expect(enemy!.recovery).toHaveLength(tick < 400 ? 1 : 0);
+    }
+  } finally {
+    await Promise.all(clients.map(client => client.leave()));
+    await server.gracefullyShutdown(false);
+  }
+}, 20000);
+
+it.each([true,false])('authorizes only witnessed loss animations (covered=%s)', async visible => {
+  const fixture = (matchId: string) => new Match({ matchId, seed: 42, catalog: foundationCatalog(),
+    sandbox: combatScenarios.effectsVisibility.setup });
+  class VisibilityRoom extends ManualFoundationRoom {
+    simulation!: Match;
+    protected override createMatch() { return this.simulation = fixture(this.roomId); }
+  }
+  const server = createFoundationServer(VisibilityRoom);
+  const clients: Room[] = [];
+  try {
+    await server.listen(0,'127.0.0.1');
+    const addr = server.transport.server?.address();
+    if (!addr || typeof addr === 'string') throw new Error('No TCP address');
+    const url = 'http://127.0.0.1:' + addr.port;
+    const a = await new Client(url).joinOrCreate(FOUNDATION_ROOM);
+    clients.push(a);
+    const units = new Map(foundationCatalog().units.map(u=>[u.id,u]));
+    const observer = new EffectHistory(await nextMessage<PlayerProjection>(a,PROJECTION_MESSAGE),units);
+    const b = await new Client(url).joinById(a.roomId);
+    clients.push(b);
+    const owner = new EffectHistory(await nextMessage<PlayerProjection>(b,PROJECTION_MESSAGE),units);
+    const room = matchMaker.getLocalRoomById(a.roomId);
+    if (!(room instanceof VisibilityRoom)) throw new Error('Expected visibility room');
+    for (let tick = 1; tick <= 404; tick++) {
+      if (tick <= 6 || tick === 404) {
+        room.simulation.sandboxRecovery({kind:'picket',near:(tick<=3 && visible) || tick===5 || tick===404});
+      }
+      if (tick===3) room.simulation.sandboxRecovery({kind:'enemy-loss'});
+      const snapshots = clients.map(client=>nextMessage<PlayerProjection>(client,PROJECTION_MESSAGE));
+      room.step();
+      const [left,right] = await Promise.all(snapshots);
+      observer.update(left!);
+      owner.update(right!);
+      expect(observer.bursts.size).toBe(tick===3 && visible ? 1 : 0);
+      expect(observer.echoes.size).toBe(0);
+      if (tick===3) {
+        expect(owner.bursts.size).toBe(1);
+        expect(JSON.stringify(left)).not.toContain('b-sandbox-3');
+        expect(left!.recovery).toEqual([]);
+      }
+      if (tick===403) expect(owner.echoes.size).toBe(1);
+      if (tick===5) expect(left!.enemyWreckage).toHaveLength(1);
     }
   } finally {
     await Promise.all(clients.map(client => client.leave()));

@@ -13,6 +13,7 @@ export interface SandboxShip extends Point {
   readonly raid?: boolean;
 }
 export type RecoveryAction =
+  | { kind: 'enemy-loss' }
   | { kind: 'picket'; near: boolean }
   | { kind: 'disable'; ids: readonly string[] }
   | { kind: 'blockade'; enabled: boolean }
@@ -21,7 +22,7 @@ export type RecoveryAction =
   | { kind: 'instant'; recurring: boolean; source?: string };
 
 export interface SandboxSetup {
-  readonly recovery?: { wingStart?: number; picket?: boolean; extra?: number; purchase?: boolean; capacityDrill?: boolean; wing?: number; rally?: Point; home?: Point; forward?: boolean; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
+  readonly recovery?: { enemyTrial?: boolean; wingStart?: number; picket?: boolean; extra?: number; purchase?: boolean; capacityDrill?: boolean; wing?: number; rally?: Point; home?: Point; forward?: boolean; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
@@ -84,7 +85,40 @@ export function wreckField(count: number, width = 8): SandboxShip[] {
 }
 
 const wreckFocus = { x: 1900, y: 2000 };
+const comparison = (label: string, unitIds: string[], columns: number) => ({
+  label, description: 'Compare individual losses or disable all. Try 0.25× and cinematic zoom.',
+  focus: wreckFocus, setup: { recovery: {}, ships: unitIds.map((unitId, i) => ({
+    owner: 'a' as const, unitId,
+    x: 1900 + (i % columns - (Math.min(columns, unitIds.length-i+i%columns)-1)/2)*205,
+    y: 2000 + (Math.floor(i/columns) - (Math.ceil(unitIds.length/columns)-1)/2)*175,
+  })) },
+});
 export const combatScenarios = {
+  destructionScale: comparison('Ship Size Comparison',
+    ['scout','viper','corvette','trade_escort','flagship','dreadnaught'],3),
+  factionEffects: comparison('Faction Destruction Comparison',
+    ['viper','blob_destroyer','trade_escort','battle_mech','corvette'],3),
+  capitalDestruction: comparison('Capital Ship Destruction',['dreadnaught'],1),
+  massDestruction: { label: 'Mass Destruction', description: 'Disable 5, 10, 20 or all 48. Compare effects diagnostics with different quality settings.',
+    focus: wreckFocus, setup: { ships: wreckField(48), recovery: { extra: 100 } } },
+  retrieval: { label: 'Reconstruction Retrieval', description: 'Disable the three forward ships. Lose relay, repair instantly, then add relay. Reset to try timed launches.',
+    focus: wreckFocus, setup: { recovery: { relay: true, wing: 3 },
+      ships: [...wreckField(3,3).map((ship,i) => ({ ...ship, unitId: ['scout','corvette','dreadnaught'][i]! })),
+        ...Array.from({ length: 30 }, (_,i) => ({ owner: 'a' as const, unitId: 'viper',
+          x: 860 + i%6*50, y: 1670 + Math.floor(i/6)*60 }))] } },
+  lastStandEffects: { label: 'Last Stand Effects', description: 'Disable the Viper on the left, then the Explorer beside the enemy. The segmented offensive wave requires a live target.',
+    focus: wreckFocus, setup: { recovery: {}, ships: [
+      { owner: 'a', unitId: 'viper', x: 1700, y: 2000, stance: 'hold' },
+      { owner: 'a', unitId: 'explorer', x: 1960, y: 2000 },
+      { owner: 'b', unitId: 'scout', x: 2010, y: 2000, stance: 'hold' },
+      { owner: 'a', unitId: 'scout', x: 1850, y: 1860, stance: 'hold' },
+    ] } },
+  effectsVisibility: { label: 'Visual Effect Privacy', description: 'Disable enemy, withdraw and restore sensor. Reset and withdraw before the loss to reveal a quiet wreck. Leave hidden for 21 seconds to test launch.',
+    focus: wreckFocus, setup: { recovery: { picket: true, enemyTrial: true }, ships: [
+      { owner: 'a', unitId: 'scout', x: 1050, y: 1950, stance: 'hold' },
+      { owner: 'a', unitId: 'scout', x: 1900, y: 2000, stance: 'hold' },
+      { owner: 'b', unitId: 'viper', x: 2150, y: 2000, stance: 'hold' },
+    ] } },
   wreckage: { label: 'Basic Wreckage', description: 'Select a ship and disable it, or disable all six. Tap a broken hull or open Recovery.',
     focus: wreckFocus, setup: { ships: wreckField(6, 3), recovery: { wing: 6 } } },
   massWreckage: { label: 'Mass Wreckage', description: 'Disable all 40. Compare strategic symbols and the Recovery overlay, then resume at 5×.',

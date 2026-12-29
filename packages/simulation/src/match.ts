@@ -181,7 +181,9 @@ export class Match implements MatchEndpoint {
     const forced = new Set<string>();
     const effects: RepairEffect[] = [];
     for (const action of this.recoveryActions.splice(0)) {
-      if (action.kind === 'picket') {
+      if (action.kind === 'enemy-loss') {
+        if (this.options.sandbox?.recovery?.enemyTrial) forced.add('b-sandbox-3');
+      } else if (action.kind === 'picket') {
         const scout = this.shipById.get('a-sandbox-2');
         if (this.options.sandbox?.recovery?.picket && scout && scout.combat.disabledAt === null) {
           scout.position = { x: action.near ? 1900 : 1050, y: 2000 };

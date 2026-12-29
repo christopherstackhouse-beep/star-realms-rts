@@ -41,3 +41,7 @@ Reinforcement Orders govern future successful deployments. Repairs, instant effe
 A disabled ship leaves one informational hull at the site of its latest loss. Its contract remains charged and active capacity is released. The hull grants no sensors, economy, bonuses or objective presence. It cannot move, fight, absorb fire, enter a selection or obstruct a formation. Repair continues immediately, including while no one is watching. The hull remains through capacity or launch-space waits and disappears on successful deployment. A new purchase never leaves a hull. Future deployment orders are evaluated at launch.
 
 Owners always see their own losses. Only current sensor coverage reveals enemy hulls. An enemy sees design, faction and disabled status without a countdown, fleet, reserve state or future orders. No salvage or retrieval command is available.
+
+### Destruction and reconstruction · M04.2.1
+
+A loss starts repair immediately. The damaged ship remains inspectable during the cosmetic sequence. Fragments, light and the Trade Federation shield collapse have no collision, targeting, salvage, protection or damage value. Only a real Last Stand can produce the segmented offensive wave. An ordinary explosion creates no new attack. The owner's blue reconstruction scan follows successful launch, including instant repair when a hull existed. It cannot delay that ship. A blocked or reserve ship keeps its hull. An initial purchase has no wreck to retrieve. See the [six size profiles](MILESTONE_04.md#m0421-playtest).
