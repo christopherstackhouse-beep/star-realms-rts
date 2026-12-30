@@ -50,3 +50,7 @@ M04.2.1 passed manual gameplay review. The owner approved inspecting the three o
 ## M04.2.2b · Trade Federation inspection
 
 The approved 04.2.2b request supersedes the earlier plan for neutral battlefield integration. Keep the seven original binaries from 167f5b7 intact in the client public tree. All ten designs use one loader and provisional Scout-relative lengths. Viper and Explorer now measure 1.15 and 1.65. No simulation sizes, capabilities or prices follow from these values. The Cutter has lance geometry and zero catalog combat. Its markers are visual references only. Review inferred effect points with the artist and profile physical hardware before any battlefield work. See the [fleet report](TRADE_FEDERATION.md).
+
+## M04.2.2b.1 · Full-quality battlefield ships
+
+Following approval of 861f5d4, use the ten approved GLBs for live ships. Keep strategic silhouettes as a user-overridable view and continue supporting missing designs and Canvas 2D. Keep all triangles and authored materials. Choose 26 world units for a 1× Scout as a provisional display reference, independent of physical radius. SwiftShader results inform profiling. Physical GPU testing remains open. No new faction or gameplay changes.

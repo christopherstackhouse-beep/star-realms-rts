@@ -1,3 +1,4 @@
+import {readScale} from './frame-samples';
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { reinforcementMode, FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
 import type { Formation, Point, Stance, TargetPriority, CombatOrder } from '@star-realms/protocol';
@@ -82,15 +83,27 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const [reduced, setReduced] = useState(() => preference('reduced', String(window.matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches)) === 'true');
   const [symbols, setSymbols] = useState(() => preference('symbols','true') === 'true');
   const [still, setStill] = useState(() => preference('still', String(window.matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true');
+  const [monitor,setMonitor]=useState(()=>new URLSearchParams(location.search).get('performance')==='1');
+  const [modelScale,setModelScale]=useState(()=>readScale(preference('modelScale','1')));
+  const [fullModels,setFullModels]=useState(()=>preference('fullModels','false')==='true');
+  useEffect(()=>{
+    function toggle(event:KeyboardEvent){
+      if(event.key!=='F3')return;
+      event.preventDefault();
+      if(!event.repeat)setMonitor(value=>!value);
+    }
+    window.addEventListener('keydown',toggle);
+    return ()=>window.removeEventListener('keydown',toggle);
+  },[]);
   const [quality, setQuality] = useState<Quality>(() => {
     const q = preference('quality','high');
     return q === 'low' || q === 'medium' ? q : 'high';
   });
   useEffect(() => {
     try {
-      for (const [key,value] of Object.entries({ symbols, still, quality, reduced })) localStorage.setItem('frontier.'+key,String(value));
+      for (const [key,value] of Object.entries({ symbols, still, quality, reduced, modelScale, fullModels })) localStorage.setItem('frontier.'+key,String(value));
     } catch { /* Preferences remain available for this session. */ }
-  }, [symbols,still,quality,reduced]);
+  }, [symbols,still,quality,reduced,modelScale,fullModels]);
   const [wreck, setWreck] = useState<string | null>(null);
   const units = useMemo(() => new Map(catalog.units.map(unit => [unit.id, unit])), [catalog]);
   const losses = useMemo(() => hulls(view,units), [view,units]);
@@ -248,6 +261,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
     <main className="shell">
       <Suspense fallback={<div className="frontier" aria-busy="true" />}>
         <FrontierScene field={field} camera={camera} session={session} actions={actions}
+          monitor={monitor} closeMonitor={()=>setMonitor(false)} modelScale={modelScale} fullModels={fullModels}
           reduced={reduced} cinematic={cinematic} leaveCinematic={() => setCinematic(false)}>
           {!cinematic && (
             <>
@@ -481,6 +495,12 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                 {panel === 'settings' && (
                   <div className="command-section">
                     <label className="check"><input type="checkbox" checked={reduced} onChange={event => setReduced(event.target.checked)} /> Reduced graphics</label>
+                    <label className="check"><input type="checkbox" checked={monitor} onChange={e=>setMonitor(e.target.checked)} /> Performance overlay (F3)</label>
+                    <label>Ship scale · {modelScale.toFixed(2)}×
+                      <input aria-label="Ship scale" type="range" min="0.5" max="3" step="0.05" value={modelScale} onChange={e=>setModelScale(+e.target.value)} />
+                    </label>
+                    <button onClick={()=>setModelScale(1)}>Reset ship scale</button>
+                    <label className="check"><input type="checkbox" checked={fullModels} onChange={e=>setFullModels(e.target.checked)} /> Full models at strategic zoom</label>
                     <label>Wreckage detail
                       <select value={wrecks.quality} disabled={reduced} onChange={e => setQuality(e.target.value as Quality)}>
                         <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>

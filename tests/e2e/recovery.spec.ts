@@ -1,3 +1,4 @@
+import { wallTime } from './timing';
 import { expect, test } from '@playwright/test';
 
 test('runs 25 independent repairs at 5× without moving the battlefield', async ({ page }) => {
@@ -64,7 +65,7 @@ test('keeps touch recovery controls reachable inside the floating panel', async 
 
 for (const speed of [1, 2, 5]) {
   test(`Mass Casualty returns every contract at ${speed}× after disabling a running fleet`, async ({ page }) => {
-    test.setTimeout(145_000);
+    test.setTimeout(wallTime(145_000));
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('/?sandbox=massRecovery');
@@ -78,8 +79,8 @@ for (const speed of [1, 2, 5]) {
     await expect(page.getByText('Running', { exact: true })).toBeVisible();
     const start = await timer.innerText();
     await expect(timer).not.toHaveText(start);
-    await expect(lab).toContainText('Active ships 5', { timeout: 25000 });
-    await expect(lab).toContainText('Active ships 25', { timeout: 100000 });
+    await expect(lab).toContainText('Active ships 5', { timeout: wallTime(25000) });
+    await expect(lab).toContainText('Active ships 25', { timeout: wallTime(100000) });
     await expect(lab).toContainText('Repairing 0');
     await expect(lab).toContainText('Ready reserve 0');
     await expect(lab).toContainText('Contracted 30');

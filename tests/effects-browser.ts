@@ -4,7 +4,7 @@ const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_C
 try {
   const page = await browser.newPage({ viewport: { width: 1280,height: 800 } });
   for (const trial of ['hulls=25','hulls=100','hulls=200','hulls=200&panel','burst=5','burst=20','burst=40','burst=100']) {
-    await page.goto('http://127.0.0.1:5173/?sandbox=massWreckage&'+trial);
+    await page.goto('http://127.0.0.1:5173/?performance=1&sandbox=massWreckage&'+trial);
     await page.locator('[data-renderer=webgl]').waitFor();
     if (trial.includes('panel')) await page.getByRole('button',{name:'Recovery',exact:true}).click();
     await page.waitForTimeout(1200);
@@ -42,7 +42,7 @@ try {
         worst:q(1),peaks,resources:segment.at(-1)!.resources }));
     }
   }
-  await page.goto('http://127.0.0.1:5173/?sandbox=massDestruction');
+  await page.goto('http://127.0.0.1:5173/?performance=1&sandbox=massDestruction');
   const cdp = await page.context().newCDPSession(page);
   for (let pass=0;pass<=6;pass++) {
     if (pass) {

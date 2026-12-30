@@ -38,3 +38,7 @@ For new artwork, map local +X forward and XY in units of projected model radius.
 ### M04.2.2a · Shipyard
 
 The client entry point loads the Shipyard module only for `?shipyard=true`. The interactive inspection scene owns its renderer, camera, preview clock, GLTFLoader cache and resources. It consumes immutable catalog specifications and presentation profiles. It never mounts BattlefieldSession or a network room. Source GLBs are served from the public models tree. Each instance holds a lease, and editable materials are private. The stress scene batches each material primitive across identical designs. See [asset pipeline](SHIP_ASSET_PIPELINE.md) for transforms, disposal and validation.
+
+### M04.2.2b.1 · Battlefield model registry
+
+The 3D battlefield now imports the Shipyard's data and loader module without mounting its inspection scene. Only projected ships reach the renderer. Each battlefield owns a ModelPool and one set of merged material batches per requested design. See [battlefield models](BATTLEFIELD_MODELS.md) for lifetime and fallback behavior. Model scale and performance sampling are local presentation settings.

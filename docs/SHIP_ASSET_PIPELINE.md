@@ -1,6 +1,6 @@
 # Ship asset pipeline and Shipyard
 
-**Current as of M04.2.2b** · The [Trade Federation report](TRADE_FEDERATION.md) extends this pipeline to ten designs. Use its updated visual lengths, comparison controls and attachment notes. The neutral measurements and benchmark below describe M04.2.2a.
+**M04.2.2b Shipyard baseline** · The [Trade Federation report](TRADE_FEDERATION.md) extends this pipeline to ten designs. Use its updated visual lengths, comparison controls and attachment notes. The neutral measurements and benchmark below describe M04.2.2a.
 
 M04.2.2a provides a local inspection environment in the preview build. It does not replace any live battlefield model. It reads catalog data and effect profiles without creating a match, opening a room or issuing commands.
 
@@ -112,3 +112,7 @@ Frames are requestAnimationFrame intervals after five warm-up frames. Nearest-ra
 | Explorer | 25 | Off | 24 | 0.24 | 4649.8 | 5283.1 | 434900 | 39 | 109 | 2 |
 
 The browser recorded exactly three GLB responses across the 15 cases. From 10 to 200 mixed ships the static calls stayed at 109, versus 7,264 individual primitive submissions at 200 without instancing. Cruise added 12 calls because each design has two double-sided translucent plumes. At 200 ships, full geometry still exceeded 2.3 million triangles. The software renderer took seconds per frame even for much smaller groups. Keep large stress counts for measurement only. For practical review start with one ship on hardware WebGL. Compare real devices before choosing battlefield thresholds. The next useful experiment is a merged command LOD with fewer vertices and material groups, retaining these original files for close inspection.
+
+## Battlefield use from M04.2.2b.1
+
+The [battlefield renderer](BATTLEFIELD_MODELS.md) now shares this manifest, validation, normalization and source cache implementation. Add future approved designs with their catalog IDs, material and component metadata, integrity checks and geometry fixtures. Confirm per-material merging, axis alignment, team identification, scale, frustum edges and lifecycle in the battlefield. The Shipyard keeps its independent editable component hierarchy.

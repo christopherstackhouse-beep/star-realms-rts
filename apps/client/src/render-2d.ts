@@ -57,9 +57,13 @@ export function drawMinimap(
 
 export function createFallbackRenderer(canvas: HTMLCanvasElement, field: Battlefield) {
   const ctx = canvas.getContext('2d');
+  let visible=0;
   return {
+    revision:0,
+    metrics:()=>({visible,glbs:0,gpu:'Unavailable',calls:'—',triangles:'—'}),
     resize(width: number, height: number) { canvas.width = width; canvas.height = height; },
-    draw(rig: BattlefieldCamera, ships: readonly ShipProjection[], selected: ReadonlySet<string>, destination: Point | null) {
+    draw(rig: BattlefieldCamera, ships: readonly ShipProjection[], selected: ReadonlySet<string>, destination: Point | null, multiplier=1) {
+      visible=0;
       if (!ctx) return;
       const w = canvas.width;
       const h = canvas.height;
@@ -100,12 +104,13 @@ export function createFallbackRenderer(canvas: HTMLCanvasElement, field: Battlef
       }
       for (const ship of ships) {
         const pos = screen(ship, 7);
-        if (!pos.visible) continue;
+        if (!pos.visible || pos.x<0 || pos.y<0 || pos.x>w || pos.y>h) continue;
+        visible++;
         const ahead = screen({ x: ship.x + 30 * Math.cos(ship.heading), y: ship.y + 30 * Math.sin(ship.heading) }, 7);
         ctx.save();
         ctx.translate(pos.x, pos.y);
         ctx.rotate(Math.atan2(ahead.y - pos.y, ahead.x - pos.x));
-        const size = Math.max(4.5, 10_000 / rig.distance);
+        const size = Math.max(4.5, 10_000 / rig.distance)*multiplier;
         ctx.beginPath();
         ctx.moveTo(size, 0);
         ctx.lineTo(-size, -size * (ship.model === 'viper' ? 0.95 : 0.44));

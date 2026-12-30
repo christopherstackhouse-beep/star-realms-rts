@@ -31,7 +31,7 @@ try {
       console.log(JSON.stringify({ name, mobile, visible:await stage.getAttribute('data-wrecks'), ...metrics }));
     }
     for (const count of [25,100,200]) {
-      await page.goto('http://127.0.0.1:5173/?sandbox=massWreckage&hulls='+count);
+      await page.goto('http://127.0.0.1:5173/?performance=1&sandbox=massWreckage&hulls='+count);
       await page.locator('[data-renderer=webgl]').waitFor();
       if (count===25) console.log(await page.evaluate(() => {
         const gl = document.querySelector<HTMLCanvasElement>('.battlefield-surface')!.getContext('webgl2')!;

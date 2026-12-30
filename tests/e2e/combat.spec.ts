@@ -1,3 +1,4 @@
+import { wallTime } from './timing';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { BattlefieldCamera } from '../../apps/client/src/camera';
@@ -132,7 +133,7 @@ test('switches to a paused siege, reaches defeat and restarts paused', async ({ 
 });
 
 test('runs a normal Scout delivery, deploys and withdraws raiders, and resumes trade', async ({ page }) => {
-  test.setTimeout(80_000);
+  test.setTimeout(wallTime(80_000));
   await page.goto('/?sandbox=tradeBlockade');
   const controls = sandbox(page);
   const deploy = controls.getByRole('button', { name: 'Deploy raiders' });
@@ -144,22 +145,22 @@ test('runs a normal Scout delivery, deploys and withdraws raiders, and resumes t
   await controls.getByLabel('Speed').selectOption('2');
   await controls.getByRole('button', { name: 'Combat event log' }).click();
   await controls.getByRole('button', { name: 'Resume' }).click();
-  await expect(deploy).toBeEnabled({ timeout: 22_000 });
+  await expect(deploy).toBeEnabled({ timeout: wallTime(22_000) });
   await expect.poll(async () => Number(await balance.textContent())).toBeGreaterThan(0);
 
   await deploy.click();
-  await expect(log.getByText('Trade retreat', { exact: true })).not.toHaveCount(0, { timeout: 14_000 });
-  await expect(log.getByText('Trade suspended', { exact: true })).toHaveCount(5, { timeout: 14_000 });
+  await expect(log.getByText('Trade retreat', { exact: true })).not.toHaveCount(0, { timeout: wallTime(14_000) });
+  await expect(log.getByText('Trade suspended', { exact: true })).toHaveCount(5, { timeout: wallTime(14_000) });
   await expect(log.getByText('Trade resumed', { exact: true })).toHaveCount(0);
   const blockadedBalance = Number(await balance.textContent());
   await withdraw.click();
-  await expect(log.getByText('Trade resumed', { exact: true })).toHaveCount(5, { timeout: 19_000 });
-  await expect.poll(async () => Number(await balance.textContent()), { timeout: 23_000 }).toBeGreaterThan(blockadedBalance);
+  await expect(log.getByText('Trade resumed', { exact: true })).toHaveCount(5, { timeout: wallTime(19_000) });
+  await expect.poll(async () => Number(await balance.textContent()), { timeout: wallTime(23_000) }).toBeGreaterThan(blockadedBalance);
   expect(await stage(page).boundingBox()).toEqual(bounds);
 });
 
 test('shows active raider target acquisition, pursuit, and weapon damage in the local log', async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(wallTime(60_000));
   await page.goto('/?sandbox=tradeRaid');
   const controls = sandbox(page);
   const log = page.getByRole('region', { name: 'Combat log entries' });
@@ -169,11 +170,11 @@ test('shows active raider target acquisition, pursuit, and weapon damage in the 
   await controls.getByLabel('Speed').selectOption('2');
   await controls.getByRole('button', { name: 'Resume' }).click();
   const deploy = controls.getByRole('button', { name: 'Deploy raiders' });
-  await expect(deploy).toBeEnabled({ timeout: 22_000 });
+  await expect(deploy).toBeEnabled({ timeout: wallTime(22_000) });
   await deploy.click();
-  await expect(log.getByText('Raider acquired target').first()).toBeAttached({ timeout: 15_000 });
-  await expect(log.getByText('Raider pursuit').first()).toBeAttached({ timeout: 15_000 });
-  await expect(log.getByText('Weapon damage').first()).toBeAttached({ timeout: 15_000 });
+  await expect(log.getByText('Raider acquired target').first()).toBeAttached({ timeout: wallTime(15_000) });
+  await expect(log.getByText('Raider pursuit').first()).toBeAttached({ timeout: wallTime(15_000) });
+  await expect(log.getByText('Weapon damage').first()).toBeAttached({ timeout: wallTime(15_000) });
   await expect(log).toContainText(/Scout.*lost/);
 });
 

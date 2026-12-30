@@ -1,3 +1,4 @@
+import { PerformancePanel, type Monitor } from './PerformancePanel';
 import { createDestructionLayer } from './destruction';
 import { createWreckLayer } from './wreckage';
 import type { ReactNode } from 'react';
@@ -23,6 +24,10 @@ const SITE_NAMES = {
 };
 
 interface SceneProps {
+  modelScale:number;
+  fullModels:boolean;
+  monitor:boolean;
+  closeMonitor():void;
   field: Battlefield;
   camera: BattlefieldCamera;
   session: BattlefieldSession;
@@ -33,7 +38,7 @@ interface SceneProps {
   children: ReactNode;
 }
 
-export default function FrontierScene({ field, camera, session, actions, reduced, cinematic, leaveCinematic, children }: SceneProps) {
+export default function FrontierScene({ modelScale, fullModels, monitor, closeMonitor, field, camera, session, actions, reduced, cinematic, leaveCinematic, children }: SceneProps) {
   const surface = useRef<HTMLCanvasElement>(null);
   const effectsLayer = useRef<HTMLCanvasElement>(null);
   const fallback = useRef<HTMLCanvasElement>(null);
@@ -41,7 +46,9 @@ export default function FrontierScene({ field, camera, session, actions, reduced
   const selection = useRef<HTMLDivElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const minimap = useRef<HTMLCanvasElement>(null);
-  const performanceDisplay = useRef<HTMLOutputElement>(null);
+  const sink=useRef<Monitor|null>(null);
+  const display=useRef({modelScale,fullModels});
+  display.current={modelScale,fullModels};
   const [rendererState, setRendererState] = useState<'loading' | 'webgl' | 'fallback'>('loading');
   const currentActions = useRef(actions);
   currentActions.current = actions;
@@ -79,7 +86,8 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     const noSelection = new Set<string>();
     const wrecks = createWreckLayer();
     const effects = createDestructionLayer();
-    let pausedFrame = '';
+    let lastView = '';
+    let lastTarget: Point | null = null;
     let previousSelection: ReadonlySet<string> | undefined;
     let paintedShips: readonly ShipProjection[] | undefined;
     let sampleFrames = 0;
@@ -91,6 +99,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       width = host.clientWidth;
       height = host.clientHeight;
       if (!width || !height) return;
+      lastView = "";
       camera.resize(width, height);
       paint.resize(width, height);
       if (effectsCanvas && effectsContext) {
@@ -108,8 +117,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
     let lastFrame = 0;
     let lastPaint = 0;
     let lastMap = 0;
-    let sampleTime = 0;
-    let frames = 0;
+
     let universeTick = -1;
     let observedAt = 0;
     let previous: ReadonlyMap<string, ShipProjection> = new Map();
@@ -129,7 +137,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       const clock = session.sandboxClock;
       const frozen = clock?.paused || (clock && session.current.outcome !== 'playing');
       const blend = frozen ? 1 : Math.max(0, Math.min(1, (now - session.updatedAt) / session.renderPeriod));
-      rendered = session.ships.map(ship => {
+      rendered = frozen || blend===1 ? session.ships : session.ships.map(ship => {
         const old = previous.get(ship.id);
         if (!old || (old.x === ship.x && old.y === ship.y && old.heading === ship.heading)) return ship;
         const angle = Math.atan2(Math.sin(ship.heading - old.heading), Math.cos(ship.heading - old.heading));
@@ -137,14 +145,23 @@ export default function FrontierScene({ field, camera, session, actions, reduced
       });
 
       const cinematic = currentActions.current.wrecks.cinematic;
-      // Keep the existing WebGL surface while an unchanged sandbox is paused.
+      // The independent canvas effects keep animating when the 3D world is unchanged.
       const selected = cinematic ? noSelection : currentActions.current.selected;
-      const frame = frozen ? [universeTick,width,height,camera.x,camera.y,camera.pitch,camera.yaw,camera.distance,cinematic].join('/') : '';
-      if (!frozen || frame !== pausedFrame || previousSelection !== selected || paintedShips !== session.ships) {
-        paint.draw(camera, rendered, selected, cinematic ? null : session.lastTarget);
+      const target = cinematic ? null : session.lastTarget;
+      const {modelScale,fullModels}=display.current;
+      const viewKey=[width,height,camera.x,camera.y,camera.pitch,camera.yaw,camera.distance,paint.revision,modelScale,fullModels].join('/');
+      const changed = paintedShips?.length !== rendered.length || rendered.some((ship,i)=>{
+        const old=paintedShips?.[i];
+        return !old || old.id!==ship.id || old.unitId!==ship.unitId || old.owner!==ship.owner ||
+          old.x!==ship.x || old.y!==ship.y || old.heading!==ship.heading || old.radius!==ship.radius ||
+          previousSelection?.has(ship.id)!==selected.has(ship.id);
+      });
+      if (changed || target!==lastTarget || viewKey!==lastView) {
+        paint.draw(camera, rendered, selected, target, modelScale, fullModels);
         previousSelection = selected;
-        paintedShips = session.ships;
-        pausedFrame = frame;
+        paintedShips = rendered;
+        lastView = viewKey;
+        lastTarget = target;
       }
       if (effectsContext) {
         const tickRate = session.current.tickRate;
@@ -217,25 +234,28 @@ export default function FrontierScene({ field, camera, session, actions, reduced
         host!.dataset.cameraYaw = camera.yaw.toFixed(4);
         host!.dataset.cameraPitch = camera.pitch.toFixed(4);
       }
-      if (import.meta.env.DEV) {
-        host!.dataset.frameTick = String(universeTick);
-        if (!sampleTime) sampleTime = now;
-        frames += 1;
-        if (now - sampleTime >= 500) {
-          const fps = Math.round(frames * 1000 / (now - sampleTime));
-          const output = performanceDisplay.current;
-          if ('stats' in paint) host!.dataset.resources = paint.stats();
-          host!.dataset.shipCount = String(rendered.length);
-          host!.dataset.tiles = String(wrecks.tiles());
-          if (output) {
-            output.value = `${fps} FPS · ${session.current.tickRate} Hz · ${rendered.length} active · max step ${session.maxStepMs.toFixed(2)} ms`;
-            output.dataset.fps = String(fps);
-            output.dataset.shipCount = String(rendered.length);
-            output.dataset.movingCount = String(rendered.filter(ship => ship.moving).length);
-            output.dataset.maxStep = session.maxStepMs.toFixed(2);
-          }
-          sampleTime = now;
-          frames = 0;
+      const monitor=sink.current;
+      if(import.meta.env.DEV && monitor)host!.dataset.frameTick=String(universeTick);
+      const sample=monitor?.frames.record(now);
+      if(monitor && sample){
+        const {visible,glbs,calls,triangles,gpu}=paint.metrics();
+        const view=session.current;
+        const wreckage=view.recovery.filter(job=>job.loss).length+view.enemyWreckage.length;
+        const quality=currentActions.current.wrecks.quality;
+        monitor.publish([
+          `FPS ${sample.current.toFixed(2)} · avg ${sample.average.toFixed(2)} · 1% low ${sample.low.toFixed(2)}`,
+          `Frame ${sample.ms.toFixed(1)} ms · Sim ${session.stepMs.toFixed(2)} ms`,
+          `Ships ${rendered.length} · Visible ${visible} · Wrecks ${wreckage}`,
+          `GLB ${glbs} · Placeholders ${visible-glbs}`,
+          `Triangles ${triangles} · Calls ${calls}`,
+          `${'stats' in paint?'WebGL 2':'Canvas 2D'} · ${reduced?'Reduced':'Standard'} · FX ${quality}`,
+          `Scale ${modelScale.toFixed(2)}× · ${fullModels?'Full':'Auto'}`,
+          `GPU ${gpu}`,
+        ].join('\n'));
+        if(import.meta.env.DEV){
+          if('stats' in paint)host!.dataset.resources=paint.stats();
+          host!.dataset.shipCount=String(rendered.length);
+          host!.dataset.tiles=String(wrecks.tiles());
         }
       }
     }
@@ -278,7 +298,7 @@ export default function FrontierScene({ field, camera, session, actions, reduced
           <canvas ref={minimap} width={270} height={180} aria-hidden="true" />
         </button>
       </div>
-      {import.meta.env.DEV && !cinematic && <output ref={performanceDisplay} className="performance" aria-label="Development performance" />}
+      {monitor && <PerformancePanel sink={sink} close={closeMonitor} />}
       {children}
       {cinematic && <button className="exit-cinematic" onClick={leaveCinematic}>Exit cinematic <kbd>Esc</kbd></button>}
       {rendererState === 'fallback' && !cinematic && <span className="renderer-label">2D tactical view</span>}

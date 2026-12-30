@@ -129,3 +129,7 @@ Open `?shipyard=true` on the client to inspect the approved Scout, Viper and Exp
 ### M04.2.2b · Trade Federation Shipyard
 
 [Inspect the Command Ship](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&ship=command_ship) or [compare all ten ships](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&compare=all). In Compare, pick a faction and use its Compare button, choose a role pair or toggle individual ships. Switch Scale between Relative and Normalized. View includes tactical zoom presets. See the [fleet report](docs/TRADE_FEDERATION.md) for links, screenshots, asset validation and performance limits. All visual lengths are provisional. Only the isolated Shipyard loads these models.
+
+### M04.2.2b.1 · Battlefield GLBs
+
+[Play a normal match](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/) or [inspect a paused mixed fleet](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=destructionScale&performance=1). The ten approved models load on demand. Open Settings for ship scale, full models at strategic zoom and the performance overlay (F3). [Controls, performance investigation and validation](docs/BATTLEFIELD_MODELS.md).

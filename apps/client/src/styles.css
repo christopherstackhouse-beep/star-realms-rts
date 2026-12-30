@@ -427,3 +427,18 @@ kbd { color: var(--muted); margin-left: 4px; }
 }
 .fx-lab button { white-space: normal; font-size: 12px; padding: 5px; }
 .fx-lab h3 { color: var(--accent); margin-bottom: 6px; }
+
+.perf-panel {
+  position: absolute; z-index: 1; left: calc(var(--hud-inset) + var(--icon-size) + 8px); top: var(--hud-top);
+  max-width: min(322px, 92vw); padding: 8px 10px; border-radius: 9px;
+  background: #061422c9; border: 1px solid #77cce54d; color: #d8eaf7;
+  pointer-events: none; font: 12px/1.45 ui-monospace, monospace;
+}
+.perf-panel strong { color: #86f5da; }
+.perf-panel pre { margin: 5px 0 8px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.perf-panel div { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+.perf-panel :is(button, textarea) { pointer-events:auto; min-height:28px; padding:4px 6px; font-size:11px; }
+.perf-panel textarea { width:100%; }
+@media (max-height: 540px), (max-width: 600px) {
+ .perf-panel { font-size:10px; line-height:1.25; max-width:min(270px, 82vw); }
+}
