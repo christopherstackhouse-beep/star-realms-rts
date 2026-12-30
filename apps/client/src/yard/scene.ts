@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { ZOOM_LEVELS } from '../camera';
+import { arrange, members, type Selection } from './layout';
 import { designs, ModelPool, type Lease, type Model } from './models';
 import { fleet, preview, Resources, type Settings } from './preview';
 
@@ -14,11 +16,11 @@ export const views: Record<string, [number, number, number]> = {
   Starboard: [0, 0, 1],
   Battlefield: [0.15, 1, 0.54],
 };
-export type Mode = 'Inspect' | 'Compare' | 'Stress';
-export interface Selection {
-  mode: Mode;
-  id: string;
-  count: number;
+const zoom = new Map<string, number>();
+for (const [name, distance] of Object.entries(ZOOM_LEVELS)) {
+  const label = name[0]!.toUpperCase() + name.slice(1) + ' zoom';
+  views[label] = [0, Math.sin(1.07), Math.cos(1.07)];
+  zoom.set(label, distance / ZOOM_LEVELS.cinematic);
 }
 export const lights: Record<string, [number, number, number, number]> = {
   Studio: [0.88, 2.2, 2.85, 0.85],
@@ -71,11 +73,12 @@ export function createScene(
   let leases: Lease[] = [];
   let updates: ReturnType<typeof preview>[] = [];
   let batch: ReturnType<typeof fleet> | undefined;
-  let selection: Selection = { id: 'scout', count: 1, mode: 'Inspect' };
+  let selection: Selection = { group: 'neutral', id: 'scout', count: 1, mode: 'Inspect' };
   let span = 1,
     aspect = 1,
-    spacing = 2,
+    factor = 1,
     vertical = 1;
+  let cells: ReturnType<typeof arrange>['cells'] = [];
   let version = 0,
     disposed = false,
     lost = false;
@@ -87,14 +90,22 @@ export function createScene(
   controls.addEventListener('start', cancel);
   function fit(immediate = true) {
     const multi = selection.mode === 'Compare';
-    const width = multi ? spacing * leases.length : span;
+    if (multi && leases.length) {
+      const layout = arrange(
+        leases.map((l) => l.model.size.length() * l.root.scale.x),
+        canvas.clientWidth || 1,
+        canvas.clientHeight || 1,
+      );
+      cells = layout.cells;
+      span = layout.vertical;
+    }
     if (batch) {
       const size = new T.Box3().setFromObject(batch.group).getSize(new T.Vector3());
       span = Math.max(size.z, size.x / aspect);
     }
-    vertical = (batch ? span : Math.max(span, width / aspect)) * 1.19;
-    if (multi) vertical = Math.max(span * 1.4, vertical);
+    vertical = (multi ? span : (batch ? span : Math.max(span, span / aspect)) * 1.19) * factor;
     const dist = (vertical * 0.5) / Math.tan(T.MathUtils.degToRad(17));
+    perspective.far = ortho.far = Math.max(450, dist * 6);
     ortho.left = (-vertical * aspect) / 2;
     ortho.right = -ortho.left;
     ortho.top = vertical / 2;
@@ -114,6 +125,7 @@ export function createScene(
     controls.update();
   }
   function preset(name: string, immediate = false) {
+    factor = zoom.get(name) ?? 1;
     direction = new T.Vector3(...views[name]!).normalize();
     fit(immediate);
   }
@@ -150,23 +162,26 @@ export function createScene(
   function measure() {
     if (!batch) {
       const multi = selection.mode === 'Compare';
-      span = multi && get().fit ? 1 : Math.max(1, ...leases.map((l) => l.model.size.x));
-      if (!multi && leases.length) span = leases[0]!.model.size.x;
-      spacing = span * 1.18;
+      if (!multi && leases.length) span = leases[0]!.model.size.length();
       for (const l of leases) l.root.scale.setScalar(multi && get().fit ? 1 / l.model.size.x : 1);
     }
     fit();
   }
   async function select(next: Selection) {
+    const start = performance.now();
     const token = ++version;
     const stress = next.mode === 'Stress';
     const modeChange = selection.mode !== next.mode;
     selection = next;
+    if (modeChange) factor = 1;
     if (modeChange) direction = new T.Vector3(...views[stress ? 'Top' : 'Three-quarter']!).normalize();
     else if (camera.position.length()) direction = camera.position.clone().sub(controls.target).normalize();
     clear();
-    const items = designs.filter((d) => next.mode === 'Compare' || next.id === 'mixed' || d.id === next.id);
-    const results = await Promise.allSettled(items.map((d) => pool.acquire(d, !stress)));
+    const items =
+      next.mode === 'Compare' || next.id === 'mixed'
+        ? members(next.group)
+        : designs.filter((d) => d.id === next.id);
+    const results = await Promise.allSettled(items.map((d) => pool.acquire(d, false)));
     const loaded = results.flatMap((v) => (v.status === 'fulfilled' ? [v.value] : []));
     const error = results.find((v) => v.status === 'rejected');
     if (error || token !== version || !loaded.length || lost) {
@@ -189,6 +204,12 @@ export function createScene(
       started = time;
       shot = get().shot;
       fired = -100;
+      const materials = new Set<T.Material>();
+      scene.traverse((obj) => {
+        if (obj instanceof T.Mesh) materials.add(obj.material);
+      });
+      canvas.dataset.materials = String(materials.size);
+      canvas.dataset.loadMs = (performance.now() - start).toFixed(1);
       ready(models);
     } catch (e) {
       clear();
@@ -253,8 +274,22 @@ export function createScene(
     renderer.toneMappingExposure = o.exposure;
     grid.visible = o.grid;
     if (selection.mode === 'Compare') {
-      axis.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      leases.forEach((l, i) => l.root.position.copy(axis).multiplyScalar(spacing * (i - (leases.length - 1) / 2)));
+      camera.updateMatrixWorld();
+      const labels = canvas.parentElement!.querySelectorAll<HTMLElement>('.yard-names strong');
+      leases.forEach((l, i) => {
+        const cell = cells[i]!;
+        l.root.position.set(cell.x, cell.y, 0).applyQuaternion(camera.quaternion);
+        const label = labels[i];
+        if (label) {
+          axis
+            .set(cell.x, cell.y - cell.bottom, 0)
+            .applyQuaternion(camera.quaternion)
+            .project(camera);
+          label.style.left = (axis.x + 1) * 50 + '%';
+          label.style.top = (1 - axis.y) * 50 + '%';
+          label.style.width = cell.width + 'px';
+        }
+      });
     }
     updates.forEach((update) => update(o, time, time - started, time - fired));
     batch?.update(o, time);

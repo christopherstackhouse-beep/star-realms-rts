@@ -125,3 +125,7 @@ See the [playtest guide and performance report](docs/MILESTONE_04.md#m0421-playt
 ### M04.2.2a · Interactive Shipyard
 
 Open `?shipyard=true` on the client to inspect the approved Scout, Viper and Explorer GLBs. Use `&ship=viper`, `&compare=neutral` or `&stress=neutral&count=25` for direct access. This preview tool runs independently of gameplay. The battlefield continues to use its existing models. See [Ship assets and inspection controls](docs/SHIP_ASSET_PIPELINE.md) for file validation, attachment locations and performance guidance.
+
+### M04.2.2b · Trade Federation Shipyard
+
+[Inspect the Command Ship](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&ship=command_ship) or [compare all ten ships](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&compare=all). In Compare, pick a faction and use its Compare button, choose a role pair or toggle individual ships. Switch Scale between Relative and Normalized. View includes tactical zoom presets. See the [fleet report](docs/TRADE_FEDERATION.md) for links, screenshots, asset validation and performance limits. All visual lengths are provisional. Only the isolated Shipyard loads these models.

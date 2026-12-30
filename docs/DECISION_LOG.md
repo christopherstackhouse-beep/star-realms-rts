@@ -46,3 +46,7 @@ Use the existing original hull outlines and the shared canvas effects layer for 
 ### M04.2.2a · Approved neutral assets before audio
 
 M04.2.1 passed manual gameplay review. The owner approved inspecting the three original GLBs before battlefield integration. Preserve binary hashes and normalize through parent transforms. Reuse the installed Three.js stack and keep presentation state separate from gameplay. Full detail is for inspection until fleet profiling and LOD approval. The [revised sequence](MILESTONE_04.md#revised-order-after-m0421-acceptance) moves faction models and fragmentation ahead of audio, ARIA and performance acceptance. Fleet Inventory and scrapping remain separately scheduled.
+
+## M04.2.2b · Trade Federation inspection
+
+The approved 04.2.2b request supersedes the earlier plan for neutral battlefield integration. Keep the seven original binaries from 167f5b7 intact in the client public tree. All ten designs use one loader and provisional Scout-relative lengths. Viper and Explorer now measure 1.15 and 1.65. No simulation sizes, capabilities or prices follow from these values. The Cutter has lance geometry and zero catalog combat. Its markers are visual references only. Review inferred effect points with the artist and profile physical hardware before any battlefield work. See the [fleet report](TRADE_FEDERATION.md).

@@ -1,3 +1,4 @@
+import { arrange, members, readSelection } from '../../apps/client/src/yard/layout';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
@@ -27,19 +28,37 @@ it.each(designs)('checks $name bytes, geometry, normalization and hardpoints', a
   const unit = ships.find((s) => s.id === d.id)!;
   expect(unit).toMatchObject({ name: d.name, faction: d.faction });
   const m = await decode(d, data);
-  expect([m.triangles, m.parts.length, m.size.x]).toEqual(
+  expect([m.triangles, m.parts.length, +m.size.x.toFixed(3)]).toEqual(
     {
       scout: [10688, 5, 1],
-      viper: [6620, 9, 1.2],
-      explorer: [17396, 8, 1.6],
+      viper: [6620, 9, 1.15],
+      explorer: [17396, 8, 1.65],
+      federation_shuttle: [7756, 7, 1.1],
+      cutter: [4612, 5, 1.4],
+      embassy_yacht: [9400, 5, 1.85],
+      freighter: [13828, 17, 2.4],
+      trade_escort: [5108, 5, 2.1],
+      flagship: [16588, 6, 3.2],
+      command_ship: [28064, 11, 4.5],
     }[d.id],
   );
   expect(new Box3().setFromObject(m.root, true).getCenter(new Vector3()).length()).toBeLessThan(1e-6);
   expect(m.size.z / m.size.x).toBeCloseTo(m.raw.z / m.raw.x);
-  expect(m.engines).toHaveLength(2);
-  for (const socket of m.engines) expect(socket.position.x).toBeCloseTo(-d.length / 2);
-  expect(m.weapons).toHaveLength(unit.combat_value ? 2 : 0);
-  for (const socket of m.weapons) expect(socket.position.x).toBeCloseTo(0.30153, 4);
+  expect(d.forwardYaw).toBe(180);
+  for (const mesh of meshes(m.root)) {
+    const pos = mesh.geometry.getAttribute('position');
+    expect(pos.array.every(Number.isFinite)).toBe(true);
+    expect(mesh.geometry.index?.array.every((i) => i < pos.count)).toBe(true);
+  }
+  expect(m.engines).toHaveLength(d.engines.length);
+  for (const socket of m.engines) {
+    expect(socket.position.x).toBeCloseTo(d.id === 'embassy_yacht' ? -0.69463 : -d.length / 2);
+    expect(socket.radius).toBeGreaterThan(0);
+  }
+  expect(m.weapons).toHaveLength(
+    ['viper', 'cutter'].includes(d.id) ? 2 : ['trade_escort', 'flagship', 'command_ship'].includes(d.id) ? 4 : 0,
+  );
+  if (d.id === 'viper') expect(m.weapons[0]!.position.x).toBeCloseTo(0.28897, 4);
   expect(m.parts).toEqual(expect.arrayContaining([d.hull, ...d.detachable]));
 });
 it('shares a single parse, isolates edits and waits for the final lease', async () => {
@@ -90,4 +109,37 @@ it('retires an in-flight load once when the view closes', async () => {
   pool.dispose();
   await expect(pending).rejects.toThrow('Pool closed');
   expect(released).toHaveBeenCalledOnce();
+});
+
+it('limits fleet routes to approved models', () => {
+  expect(members('all')).toHaveLength(10);
+  expect(members('trade-federation')).toHaveLength(7);
+  expect(readSelection(new URLSearchParams('compare=all,bogus&ship=no&count=300'))).toMatchObject({
+    mode: 'Inspect',
+    id: 'scout',
+    count: 25,
+  });
+  expect(readSelection(new URLSearchParams('stress=neutral&ship=command_ship'))).toMatchObject({ id: 'mixed' });
+  expect(members('scout,federation_shuttle')).toHaveLength(2);
+});
+it('frames disjoint spheres across scales and viewport shapes', async () => {
+  const models = await Promise.all(designs.map((d) => decode(d, bytes(d))));
+  for (const [w, h] of [
+    [320, 510],
+    [844, 250],
+    [900, 650],
+    [1800, 600],
+  ] as const)
+    for (const normalized of [true, false]) {
+      const diam = models.map((m) => m.size.length() / (normalized ? m.size.x : 1));
+      const { cells, vertical } = arrange(diam, w, h);
+      cells.forEach(({ x, y }, i) => {
+        const r = diam[i]! / 2;
+        expect(Math.abs(x) + r).toBeLessThan((vertical * w) / h / 2);
+        expect(Math.abs(y) + r).toBeLessThan(vertical / 2);
+        cells
+          .slice(0, i)
+          .forEach((c, j) => expect(Math.hypot(c.x - x, c.y - y)).toBeGreaterThan(r + diam[j]! / 2));
+      });
+    }
 });

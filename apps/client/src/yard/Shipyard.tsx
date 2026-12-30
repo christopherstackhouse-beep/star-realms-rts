@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { designs, type Model } from './models';
-import { createScene, lights, views, type Mode, type Selection, type Report } from './scene';
+import { createScene, lights, views, type Report } from './scene';
 import { defaults, ships, type Settings } from './preview';
+import { counts, readSelection, members, key, factions, type Mode, type Selection } from './layout';
 import './shipyard.css';
 
 const modes: Mode[] = ['Inspect', 'Compare', 'Stress'];
-const counts = [1, 10, 25, 50, 100, 200];
-function readSelection(): Selection {
-  const q = new URLSearchParams(location.search);
-  const mode = q.get('stress') === 'neutral' ? 'Stress' : q.get('compare') === 'neutral' ? 'Compare' : 'Inspect';
-  const id = designs.find((d) => d.id === q.get('ship'))?.id ?? (mode === 'Stress' ? 'mixed' : 'scout');
-  const count = Number(q.get('count'));
-  return { mode, id, count: counts.includes(count) ? count : 25 };
-}
+const pairs = [
+  'scout,federation_shuttle',
+  'viper,cutter',
+  'explorer,freighter',
+  'explorer,trade_escort',
+  'flagship,command_ship',
+];
+const query = new URLSearchParams(location.search);
+const initialView = Object.keys(views).find((v) => v.toLowerCase().replace(' zoom', '') === query.get('view'));
 function readout(rows: Record<string, string | number>) {
   return (
     <dl>
@@ -31,19 +33,25 @@ const dimensions = (v: Model['raw']) =>
     .map((n) => n.toFixed(3))
     .join(' × ');
 export function Shipyard() {
-  const [selection, setSelection] = useState(readSelection);
+  const [selection, setSelection] = useState(() => readSelection());
   const { id, mode, count } = selection;
   const inspect = mode === 'Inspect',
     stress = mode === 'Stress';
   const [models, setModels] = useState<Model[]>([]);
   const [stats, report] = useState<Report>();
   const [error, fail] = useState('');
-  const [o, set] = useState(() => ({ ...defaults(), engine: stress ? 'Off' : 'Idle' }));
+  const [o, set] = useState(() => ({
+    ...defaults(),
+    fit: mode === 'Compare' && query.get('scale') === 'normalized',
+    engine: stress ? 'Off' : 'Idle',
+  }));
   const [hide, setHide] = useState(false);
   const [panel, toggle] = useState(innerWidth > 980);
   const [rail, showRail] = useState(innerWidth > 980);
-  const [faction, choose] = useState('Neutral');
-  const [view, setView] = useState(stress ? 'Top' : 'Three-quarter');
+  const [faction, choose] = useState(factions.find((f) => key(f) === selection.group) ?? 'All Ships');
+  const [view, setView] = useState(initialView ?? (stress ? 'Top' : 'Three-quarter'));
+  const [labels, setLabels] = useState(true);
+  const selected = members(selection.group).map((d) => d.id);
   const ref = useRef<HTMLCanvasElement>(null);
   const settings = useRef(o);
   settings.current = o;
@@ -89,17 +97,25 @@ export function Shipyard() {
     };
   }, []);
   useEffect(() => {
-    if (scene.current) void scene.current.select(selection);
+    if (scene.current) {
+      void scene.current.select(selection);
+      scene.current.preset(view, true);
+    }
   }, [selection]);
-  function switchTo(next: Selection) {
+  useEffect(() => {
+    const next = selection;
     const q = new URLSearchParams({ shipyard: 'true' });
     if (next.mode === 'Stress') {
-      q.set('stress', 'neutral');
+      q.set('stress', next.group);
       q.set('count', String(next.count));
     }
-    if (next.mode === 'Compare') q.set('compare', 'neutral');
+    if (next.mode === 'Compare') q.set('compare', next.group);
     else if (next.id !== 'mixed') q.set('ship', next.id);
+    if (next.mode === 'Compare' && o.fit) q.set('scale', 'normalized');
+    if (view.endsWith(' zoom') || view === 'Top') q.set('view', view.toLowerCase().replace(' zoom', ''));
     history.replaceState(null, '', '?' + q);
+  }, [selection, o.fit, view]);
+  function switchTo(next: Selection) {
     if (scene.current && !ref.current?.getContext('webgl2')?.isContextLost()) fail('');
     setModels([]);
     report(undefined);
@@ -147,7 +163,7 @@ export function Shipyard() {
     );
   }
   const status = error ? 'Error' : model ? 'Ready' : 'Loading';
-  const weapon = inspect && !!model?.weapons.length;
+  const weapon = inspect && !!ship?.combat_value && !!model?.weapons.length;
   return (
     <main className={'yard' + (hide ? ' clean' : '')} data-status={status}>
       <header>
@@ -164,7 +180,17 @@ export function Shipyard() {
             <button
               key={m}
               aria-pressed={mode === m}
-              onClick={() => switchTo({ mode: m, id: m === 'Stress' ? 'mixed' : (ship?.id ?? 'scout'), count })}
+              onClick={() =>
+                switchTo({
+                  group: key(faction),
+                  mode: m,
+                  id:
+                    m === 'Stress'
+                      ? 'mixed'
+                      : (members(key(faction)).find((d) => d.id === id)?.id ?? members(key(faction))[0]!.id),
+                  count,
+                })
+              }
             >
               {m}
             </button>
@@ -184,18 +210,50 @@ export function Shipyard() {
             <label>
               Faction
               <select value={faction} onChange={(e) => choose(e.target.value)}>
-                {[...new Set(ships.map((s) => s.faction))].map((f) => (
+                {factions.map((f) => (
                   <option key={f}>{f}</option>
                 ))}
               </select>
             </label>
+            {mode === 'Compare' && (
+              <>
+                <button onClick={() => switchTo({ ...selection, group: key(faction) })}>Compare {faction}</button>
+                <label>
+                  Role pairs
+                  <select
+                    value={pairs.includes(selection.group) ? selection.group : ''}
+                    onChange={(e) => {
+                      choose('All Ships');
+                      switchTo({ ...selection, group: e.target.value });
+                    }}
+                  >
+                    <option disabled value="">
+                      Choose a pair
+                    </option>
+                    {pairs.map((pair) => (
+                      <option key={pair} value={pair}>
+                        {members(pair)
+                          .map((d) => d.name)
+                          .join(' / ')}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <small>Toggle ships to customize</small>
+              </>
+            )}
             {stress && (
-              <button aria-pressed={id === 'mixed'} onClick={() => switchTo({ ...selection, id: 'mixed' })}>
-                Mixed neutral
+              <button
+                aria-pressed={id === 'mixed' && selection.group === key(faction)}
+                onClick={() => switchTo({ ...selection, group: key(faction), id: 'mixed' })}
+              >
+                Mixed {faction}
               </button>
             )}
             {ships
-              .filter((s) => s.faction === faction)
+              .filter(
+                (s) => (faction === 'All Ships' || s.faction === faction) && designs.some((d) => d.id === s.id),
+              )
               .map((s, i) => {
                 const d = designs.find((d) => d.id === s.id);
                 return (
@@ -204,15 +262,22 @@ export function Shipyard() {
                     key={s.id}
                     disabled={!d}
                     aria-label={s.name}
-                    aria-pressed={mode !== 'Compare' && id === s.id}
-                    onClick={() => switchTo({ ...selection, id: s.id, mode: stress ? 'Stress' : 'Inspect' })}
+                    aria-pressed={mode === 'Compare' ? selected.includes(s.id) : id === s.id}
+                    onClick={() => {
+                      if (mode === 'Compare') {
+                        const ids = selected.includes(s.id)
+                          ? selected.filter((v) => v !== s.id)
+                          : [...selected, s.id];
+                        if (ids.length) switchTo({ ...selection, group: ids.join(',') });
+                      } else switchTo({ ...selection, id: s.id, group: key(faction) });
+                    }}
                   >
                     <span>{String(i + 1).padStart(2, '0')}</span>
                     <div>
                       {s.name}
                       <small>{d ? s.ship_class : 'Unavailable'}</small>
                     </div>
-                    {d && <b>{d.length.toFixed(1)}×</b>}
+                    {d && <b>{d.length.toFixed(2)}×</b>}
                   </button>
                 );
               })}
@@ -232,6 +297,7 @@ export function Shipyard() {
               </button>
             )}
             <span className="yard-live">
+              {mode === 'Compare' ? (o.fit ? 'Normalized' : 'Relative') + ' · ' : ''}
               {status} · {stats?.fps ?? '—'} FPS
             </span>
             <button onClick={() => setHide(true)}>Present</button>
@@ -258,16 +324,19 @@ export function Shipyard() {
             </div>
           ) : null}
           {mode === 'Compare' ? (
-            <div className="yard-names">
+            <div hidden={!labels} className="yard-names">
               {models.map((m) => (
                 <strong key={m.d.id}>
-                  {m.d.name} <small>{o.fit ? 'Fitted' : m.d.length.toFixed(1) + '×'}</small>
+                  {m.d.name} <small>{o.fit ? '1.00×' : m.d.length.toFixed(2) + '×'}</small>
                 </strong>
               ))}
             </div>
           ) : (
             <div className="yard-caption">
-              <small>NEUTRAL / {stress ? 'FLEET TEST' : ship?.ship_class?.toUpperCase()}</small>
+              <small>
+                {ship?.faction ?? factions.find((f) => key(f) === selection.group)} /{' '}
+                {stress ? 'FLEET TEST' : ship?.ship_class?.toUpperCase()}
+              </small>
               <h2>{stress ? count + ' × ' + (ship?.name ?? 'Mixed fleet') : ship?.name}</h2>
             </div>
           )}
@@ -305,12 +374,32 @@ export function Shipyard() {
             {!stress && (
               <details open>
                 <summary>View options</summary>
-                {mode === 'Compare' && flag('fit', 'Fit individually')}
+                {mode === 'Compare' && (
+                  <>
+                    <label>
+                      Scale
+                      <select
+                        value={o.fit ? 'Normalized' : 'Relative'}
+                        onChange={(e) => patch({ fit: e.target.value === 'Normalized' })}
+                      >
+                        <option>Relative</option>
+                        <option>Normalized</option>
+                      </select>
+                    </label>
+                    <label className="yard-check">
+                      <input type="checkbox" checked={labels} onChange={(e) => setLabels(e.target.checked)} />
+                      Ship labels
+                    </label>
+                  </>
+                )}
                 {flag('grid', 'Measurement grid')}
                 {flag('wire', 'Wireframe')}
                 {flag('silhouette', 'Silhouette')}
                 {flag('boxes', 'Bounding boxes')}
                 {flag('markers', 'Origin, forward & sockets')}
+                {o.markers && (
+                  <small>Cyan exhaust · Orange muzzle · Violet shield / blast center (inferred)</small>
+                )}
                 {flag('boundaries', 'Part boundaries')}
               </details>
             )}
@@ -380,6 +469,8 @@ export function Shipyard() {
                 <section key={m.d.id}>
                   <h3>{m.d.name}</h3>
                   {readout({
+                    Faction: m.d.faction,
+                    Class: ships.find((s) => s.id === m.d.id)!.ship_class ?? '—',
                     ID: m.d.id,
                     File: m.d.path.split('/').pop()!,
                     Version: m.d.version,
@@ -389,7 +480,7 @@ export function Shipyard() {
                     Meshes: m.meshCount,
                     Components: m.parts.length,
                     Materials: m.materials,
-                    'Relative length': m.d.length.toFixed(1),
+                    'Relative length': m.d.length.toFixed(2),
                     'Raw XYZ': dimensions(m.raw),
                     'Visual XYZ': dimensions(m.size),
                     Bytes: m.bytes,

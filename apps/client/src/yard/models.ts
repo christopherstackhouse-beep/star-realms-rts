@@ -33,6 +33,10 @@ export const manifest = z
           muzzleMaterial: z.string(),
           impacts: names,
           sensors: names,
+          // Inferred face centers in file space, before correction.
+          tips: z
+            .array(z.object({ part: z.string(), at: z.tuple([z.number(), z.number(), z.number()]) }))
+            .optional(),
         }),
       })
       .strict(),
@@ -84,6 +88,7 @@ export function normalize(scene: Group, d: Design) {
   const root = new Group();
   root.add(pivot);
   const size = bounds(root).getSize(new Vector3());
+  if (!size.toArray().every((v) => Number.isFinite(v) && v > 0)) throw Error('Invalid model dimensions');
   const parts = components(root);
   const all = meshes(root);
   const materials = new Set(all.map((m) => m.material));
@@ -104,17 +109,33 @@ export function normalize(scene: Group, d: Design) {
     const surface = meshes(parts.get(name)!).find((m) => m.material.name === material);
     if (!surface) throw Error('Missing attachment surface ' + name);
     const b = bounds(surface);
-    const position = b.getCenter(new Vector3());
-    position.x = forward ? b.max.x : b.min.x;
-    return { name, position, radius: b.getSize(new Vector3()).y / 2 };
+    // Ion primitives can include unrelated lights. Isolate the end face.
+    const face = new Box3(),
+      point = new Vector3();
+    const vertices = surface.geometry.getAttribute('position');
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i).applyMatrix4(surface.matrixWorld);
+      if (Math.abs(point.x - (forward ? b.max.x : b.min.x)) < 1e-5) face.expandByPoint(point);
+    }
+    return { name, position: face.getCenter(new Vector3()), radius: face.getSize(new Vector3()).y / 2 };
   }
+  const center = bounds(parts.get(d.hull)!).getCenter(new Vector3());
+  const tips = d.anchors.tips?.map(({ part: name, at }) => {
+    if (!d.weapons.includes(name)) throw Error('Unknown weapon ' + name);
+    const position = new Vector3(...at).applyMatrix4(pivot.matrixWorld);
+    const surface = meshes(parts.get(name)!).find((m) => m.material.name === d.anchors.muzzleMaterial);
+    if (!surface || !bounds(surface).expandByScalar(0.001).containsPoint(position))
+      throw Error('Invalid muzzle ' + name);
+    return { name, position, radius: 0.02 };
+  });
   return {
+    center,
     root,
     raw,
     size,
     d,
     engines: d.engines.map((n) => socket(n, d.anchors.engineMaterial, false)),
-    weapons: d.weapons.map((n) => socket(n, d.anchors.muzzleMaterial, true)),
+    weapons: tips ?? d.weapons.map((n) => socket(n, d.anchors.muzzleMaterial, true)),
     parts: [...parts.keys()],
     materials: materials.size,
     meshCount: all.length,

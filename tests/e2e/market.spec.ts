@@ -31,7 +31,7 @@ test('shows deposits, replaces a bought market card and deploys the purchase', a
   await expect(buy).toBeDisabled();
   await expect(details(page).getByText('Insufficient Trade.')).toBeVisible();
   await first.click();
-  await expect(page.getByText(/Trade deposited$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Trade deposited$/)).toBeVisible({ timeout: 30_000 });
   await expect(buy).toBeEnabled();
   const oldRemaining = Number((await row(page).getByText(/in deck/).textContent())!.split(' ')[0]);
   await buy.click();

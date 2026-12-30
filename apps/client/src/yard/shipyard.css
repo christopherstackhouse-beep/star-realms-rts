@@ -485,3 +485,51 @@
     inset: 6px 10px auto;
   }
 }
+.yard-names {
+  inset: 0;
+  font-size: clamp(10px, 1vw, 14px);
+}
+.yard-names[hidden] {
+  display: none;
+}
+.yard-names strong {
+  position: absolute;
+  transform: translateX(-50%);
+  line-height: 1.12;
+  text-shadow: 0 1px 4px #000;
+}
+.yard-names small {
+  margin-top: 2px;
+  font-size: 10px;
+}
+.yard-names + .yard-hint {
+  display: none;
+}
+.yard-list select,
+.yard-info select {
+  min-width: 0;
+  max-width: 100%;
+}
+.yard-list .yard-unit {
+  gap: 5px;
+  white-space: normal;
+}
+.yard-part button,
+.yard dd {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.yard .yard-list label {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 4px;
+}
+.yard .yard-list > button:not(.yard-unit) {
+  width: 100%;
+  white-space: normal;
+}
+.yard-list > small {
+  display: block;
+  margin: 10px 0;
+  letter-spacing: 0;
+}

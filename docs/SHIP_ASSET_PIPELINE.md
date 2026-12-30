@@ -1,12 +1,14 @@
 # Ship asset pipeline and Shipyard
 
+**Current as of M04.2.2b** · The [Trade Federation report](TRADE_FEDERATION.md) extends this pipeline to ten designs. Use its updated visual lengths, comparison controls and attachment notes. The neutral measurements and benchmark below describe M04.2.2a.
+
 M04.2.2a provides a local inspection environment in the preview build. It does not replace any live battlefield model. It reads catalog data and effect profiles without creating a match, opening a room or issuing commands.
 
 ## Source of truth
 
 The original uploaded binaries from a97e64fa27cd077942101410145eb0e643e7012b moved intact to `apps/client/public/models/neutral/`. Vite copies this tree to `apps/client/dist/models/`. Use case-sensitive paths. A folder named `assets` is ignored in this repository. Keep Blender projects, unused variants and export intermediates outside the public tree.
 
-Use the faction slugs `neutral`, `trade-federation`, `machine-cult`, `star-empire`, `blob` and `pirates` under `public/models/`. Add directories when approved files exist. Use PascalCase file names such as `Scout.glb` and stable catalog IDs such as `scout`. Shipyard lists unapproved catalog ships as unavailable. The existing game continues to use its own geometry for every design.
+Use the faction slugs `neutral`, `trade-federation`, `machine-cult`, `star-empire`, `blob` and `pirates` under `public/models/`. Add directories when approved files exist. Use PascalCase file names such as `Scout.glb` and stable catalog IDs such as `scout`. The fleet register lists approved manifest entries. The existing game continues to use its own geometry for every design.
 
 | File | Bytes | SHA-256 |
 |---|---:|---|

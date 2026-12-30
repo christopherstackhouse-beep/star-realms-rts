@@ -6,7 +6,8 @@
 - **04.1 through 04.1.2 (accepted)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
 - **04.2.0** adds persistent damaged hulls, inspection and sensor filtering.
 - **04.2.1 (accepted)** adds destruction, debris and retrieval effects. Audio and announcements remain future work.
-- **04.2.2a (current)** establishes the [3D pipeline and Shipyard](SHIP_ASSET_PIPELINE.md) for three approved models. Gameplay integration is deferred.
+- **04.2.2a** establishes the [3D pipeline and Shipyard](SHIP_ASSET_PIPELINE.md) for three approved models. Gameplay integration is deferred.
+- **04.2.2b (current)** adds seven approved Trade Federation originals to the Shipyard. [Fleet validation, controls and captures](TRADE_FEDERATION.md) cover comparisons, tactical inspection and instanced stress tests. The battlefield, catalog and simulation remain unchanged.
 
 Relay construction and other infrastructure gameplay remain outside this increment.
 
@@ -417,8 +418,8 @@ A production follow-up using Playwright locator actions grew from 7.71 to 12.74 
 | Increment | Scope |
 |---|---|
 | 04.2.2a | Asset pipeline and interactive Shipyard |
-| 04.2.2b | Neutral battlefield integration |
-| 04.2.2c | Trade Federation models and integration |
+| 04.2.2b | Trade Federation Shipyard integration |
+| 04.2.2c | Deferred pending explicit scope for battlefield integration |
 | 04.2.2d | Machine Cult models and integration |
 | 04.2.2e | Star Empire models and integration |
 | 04.2.2f | Blob models and integration |

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { profile, retrievalDuration } from '../effect-profiles';
 import { loadCatalog } from '@star-realms/simulation';
-import { designs, meshes, type Lease, type Model } from './models';
+import { components, designs, meshes, type Lease, type Model } from './models';
 
 export const ships = loadCatalog().data!.units.filter((u) => u.type === 'ship');
 for (const d of designs) {
@@ -128,6 +128,7 @@ export function preview(lease: Lease, r: Resources) {
     parent.add(ball);
     return ball;
   }
+  dot(markers, '#bc86ff', 0.03, model.center, true);
   dot(markers, 'white', 0.021, new T.Vector3(), true);
   const partsData = [...parts].map(([name, part], i) => {
     const box = new T.Box3().setFromObject(part, true);
@@ -260,6 +261,8 @@ export function preview(lease: Lease, r: Resources) {
 export function fleet(models: Model[], count: number, r: Resources) {
   const group = new T.Group();
   const cols = Math.ceil(Math.sqrt(count * 1.6));
+  const dx = Math.max(...models.map((m) => m.size.x)) * 1.32,
+    dz = Math.max(...models.map((m) => m.size.z)) * 1.3;
   const rows = Math.ceil(count / cols);
   const engineBatches: T.InstancedMesh[] = [];
   const ions = new Set<T.MeshStandardMaterial>();
@@ -269,9 +272,9 @@ export function fleet(models: Model[], count: number, r: Resources) {
     for (let i = id; i < count; i += models.length)
       positions.push(
         new T.Matrix4().makeTranslation(
-          ((i % cols) - (Math.min(cols, count - Math.floor(i / cols) * cols) - 1) / 2) * 2.35,
+          ((i % cols) - (Math.min(cols, count - Math.floor(i / cols) * cols) - 1) / 2) * dx,
           0,
-          (Math.floor(i / cols) - (rows - 1) / 2) * 1.6,
+          (Math.floor(i / cols) - (rows - 1) / 2) * dz,
         ),
       );
     if (!positions.length) return;
@@ -282,8 +285,10 @@ export function fleet(models: Model[], count: number, r: Resources) {
       return instance;
     };
     model.root.updateMatrixWorld(true);
+    const parts = components(model.root);
+    const drives = new Set(model.d.engines.flatMap((n) => meshes(parts.get(n)!)));
     for (const m of meshes(model.root)) {
-      const ion = m.material.name === model.d.anchors.engineMaterial;
+      const ion = drives.has(m) && m.material.name === model.d.anchors.engineMaterial;
       const material = ion ? r.keep(m.material.clone()) : m.material;
       if (ion) ions.add(material);
       batch(m.geometry, material, m.matrixWorld);

@@ -52,7 +52,7 @@
     "path": "/models/neutral/Viper.glb",
     "version": "1.0",
     "sha256": "dbf1d56ccbb5781d6ce754dd544b253cc5fb0a950b67ff269376d089ad46ce7c",
-    "length": 1.2,
+    "length": 1.15,
     "forwardYaw": 180,
     "upRoll": 0,
     "offset": [
@@ -101,7 +101,7 @@
     "path": "/models/neutral/Explorer.glb",
     "version": "1.0",
     "sha256": "c4421fb413d1546738e63a249ff2e751c2e8800eaa55293b30c9df5c5ba6206f",
-    "length": 1.6,
+    "length": 1.65,
     "forwardYaw": 180,
     "upRoll": 0,
     "offset": [
@@ -143,6 +143,477 @@
       ],
       "sensors": [
         "Explorer_Dish"
+      ]
+    }
+  },
+  {
+    "id": "federation_shuttle",
+    "name": "Federation Shuttle",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/FederationShuttle.glb",
+    "version": "1.0",
+    "sha256": "32c036cdca246168f088dc301b6a5913aabebdf51c181090e98834efb675112d",
+    "length": 1.1,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "FederationShuttle_Hull",
+    "engines": [
+      "FederationShuttle_Drive-1.02_-0.47",
+      "FederationShuttle_Drive-1.02_0.47",
+      "FederationShuttle_Drive1.02_-0.47",
+      "FederationShuttle_Drive1.02_0.47"
+    ],
+    "weapons": [],
+    "cargo": [],
+    "detachable": [
+      "FederationShuttle_Cabin-1",
+      "FederationShuttle_Drive-1.02_-0.47",
+      "FederationShuttle_Drive-1.02_0.47",
+      "FederationShuttle_Cabin1",
+      "FederationShuttle_Drive1.02_-0.47",
+      "FederationShuttle_Drive1.02_0.47"
+    ],
+    "emissive": [
+      "Lamp",
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Ash",
+      "impacts": [
+        "FederationShuttle_Hull"
+      ],
+      "sensors": []
+    }
+  },
+  {
+    "id": "cutter",
+    "name": "Cutter",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/Cutter.glb",
+    "version": "1.0",
+    "sha256": "2bd33cf73a0659b14f2032555282bdf8c1c55117b44bf50071a5c17ba33409be",
+    "length": 1.4,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "Cutter_Hull",
+    "engines": [
+      "Cutter_Drive-0.52_0",
+      "Cutter_Drive0.52_0"
+    ],
+    "weapons": [
+      "Cutter_Lance-1",
+      "Cutter_Lance1"
+    ],
+    "cargo": [],
+    "detachable": [
+      "Cutter_Lance-1",
+      "Cutter_Drive-0.52_0",
+      "Cutter_Lance1",
+      "Cutter_Drive0.52_0"
+    ],
+    "emissive": [
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Ion",
+      "impacts": [
+        "Cutter_Hull"
+      ],
+      "sensors": [],
+      "tips": [
+        {
+          "part": "Cutter_Lance-1",
+          "at": [
+            -3.59,
+            0,
+            1.12
+          ]
+        },
+        {
+          "part": "Cutter_Lance1",
+          "at": [
+            -3.59,
+            0,
+            -1.12
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "embassy_yacht",
+    "name": "Embassy Yacht",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/EmbassyYacht.glb",
+    "version": "1.0",
+    "sha256": "43c8b9ce7ee2964e024e97b74643959f2322ff715127a676291b641a375adc0c",
+    "length": 1.85,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "EmbassyYacht_Hull",
+    "engines": [
+      "EmbassyYacht_Drive0_0"
+    ],
+    "weapons": [],
+    "cargo": [],
+    "detachable": [
+      "EmbassyYacht_Crescent-1",
+      "EmbassyYacht_Crescent1",
+      "EmbassyYacht_Bridge",
+      "EmbassyYacht_Drive0_0"
+    ],
+    "emissive": [
+      "Lamp",
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Ash",
+      "impacts": [
+        "EmbassyYacht_Hull"
+      ],
+      "sensors": []
+    }
+  },
+  {
+    "id": "freighter",
+    "name": "Freighter",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/Freighter.glb",
+    "version": "1.0",
+    "sha256": "d34000453324d76ab3ee929eba47b96ed6c7b1428e178f3bb3a9564af3e80d7a",
+    "length": 2.4,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "Freighter_Hull",
+    "engines": [
+      "Freighter_Drive-0.8_-0.77",
+      "Freighter_Drive-0.8_0.77",
+      "Freighter_Drive0.8_-0.77",
+      "Freighter_Drive0.8_0.77"
+    ],
+    "weapons": [],
+    "cargo": [
+      "Freighter_Vault(-1, -1, 0)",
+      "Freighter_Vault(-1, -1, 1)",
+      "Freighter_Vault(-1, -1, 2)",
+      "Freighter_Vault(-1, 1, 0)",
+      "Freighter_Vault(-1, 1, 1)",
+      "Freighter_Vault(-1, 1, 2)",
+      "Freighter_Vault(1, -1, 0)",
+      "Freighter_Vault(1, -1, 1)",
+      "Freighter_Vault(1, -1, 2)",
+      "Freighter_Vault(1, 1, 0)",
+      "Freighter_Vault(1, 1, 1)",
+      "Freighter_Vault(1, 1, 2)"
+    ],
+    "detachable": [
+      "Freighter_Vault(-1, -1, 0)",
+      "Freighter_Vault(-1, -1, 1)",
+      "Freighter_Vault(-1, -1, 2)",
+      "Freighter_Drive-0.8_-0.77",
+      "Freighter_Vault(-1, 1, 0)",
+      "Freighter_Vault(-1, 1, 1)",
+      "Freighter_Vault(-1, 1, 2)",
+      "Freighter_Drive-0.8_0.77",
+      "Freighter_Vault(1, -1, 0)",
+      "Freighter_Vault(1, -1, 1)",
+      "Freighter_Vault(1, -1, 2)",
+      "Freighter_Drive0.8_-0.77",
+      "Freighter_Vault(1, 1, 0)",
+      "Freighter_Vault(1, 1, 1)",
+      "Freighter_Vault(1, 1, 2)",
+      "Freighter_Drive0.8_0.77"
+    ],
+    "emissive": [
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Ash",
+      "impacts": [
+        "Freighter_Hull"
+      ],
+      "sensors": []
+    }
+  },
+  {
+    "id": "trade_escort",
+    "name": "Trade Escort",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/TradeEscort.glb",
+    "version": "1.0",
+    "sha256": "5c70e5758c2d0368456081490f4378354f925b6e7dad963bca35e78c07b22585",
+    "length": 2.1,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "TradeEscort_Hull",
+    "engines": [
+      "TradeEscort_Drive-1.51_0",
+      "TradeEscort_Drive1.51_0"
+    ],
+    "weapons": [
+      "TradeEscort_Shield-1",
+      "TradeEscort_Shield1"
+    ],
+    "cargo": [],
+    "detachable": [
+      "TradeEscort_Shield-1",
+      "TradeEscort_Drive-1.51_0",
+      "TradeEscort_Shield1",
+      "TradeEscort_Drive1.51_0"
+    ],
+    "emissive": [
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Carbon",
+      "impacts": [
+        "TradeEscort_Hull"
+      ],
+      "sensors": [],
+      "tips": [
+        {
+          "part": "TradeEscort_Shield-1",
+          "at": [
+            -3.15,
+            0.61,
+            1.59
+          ]
+        },
+        {
+          "part": "TradeEscort_Shield-1",
+          "at": [
+            -3.15,
+            0.61,
+            2.11
+          ]
+        },
+        {
+          "part": "TradeEscort_Shield1",
+          "at": [
+            -3.15,
+            0.61,
+            -1.59
+          ]
+        },
+        {
+          "part": "TradeEscort_Shield1",
+          "at": [
+            -3.15,
+            0.61,
+            -2.11
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "flagship",
+    "name": "Flagship",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/Flagship.glb",
+    "version": "1.0",
+    "sha256": "dc298a6d7b0586f0774bbb9705ef0a4498ba90bdce784b0946487d014fd2f5f8",
+    "length": 3.2,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "Flagship_Hull",
+    "engines": [
+      "Flagship_Drive-2.52_0.27",
+      "Flagship_Drive2.52_0.27"
+    ],
+    "weapons": [
+      "Flagship_Drive-2.52_0.27",
+      "Flagship_Drive2.52_0.27"
+    ],
+    "cargo": [],
+    "detachable": [
+      "Flagship_Citadel",
+      "Flagship_Pylon-1",
+      "Flagship_Drive-2.52_0.27",
+      "Flagship_Pylon1",
+      "Flagship_Drive2.52_0.27"
+    ],
+    "emissive": [
+      "Lamp",
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Ash",
+      "impacts": [
+        "Flagship_Hull"
+      ],
+      "sensors": [],
+      "tips": [
+        {
+          "part": "Flagship_Drive-2.52_0.27",
+          "at": [
+            -1.28,
+            0,
+            1.85
+          ]
+        },
+        {
+          "part": "Flagship_Drive-2.52_0.27",
+          "at": [
+            1.1,
+            0,
+            2.02
+          ]
+        },
+        {
+          "part": "Flagship_Drive2.52_0.27",
+          "at": [
+            -1.28,
+            0,
+            -1.85
+          ]
+        },
+        {
+          "part": "Flagship_Drive2.52_0.27",
+          "at": [
+            1.1,
+            0,
+            -2.02
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "command_ship",
+    "name": "Command Ship",
+    "faction": "Trade Federation",
+    "path": "/models/trade-federation/CommandShip.glb",
+    "version": "1.0",
+    "sha256": "d9a243baf07bddcdba6d651e7e47da700878c1c31b2fefea5e3682524eec5cef",
+    "length": 4.5,
+    "forwardYaw": 180,
+    "upRoll": 0,
+    "offset": [
+      0,
+      0,
+      0
+    ],
+    "scale": 1,
+    "hull": "CommandShip_Hull",
+    "engines": [
+      "CommandShip_Drive-0.76_0",
+      "CommandShip_Drive-2.26_0",
+      "CommandShip_Drive-3.76_0",
+      "CommandShip_Drive0.76_0",
+      "CommandShip_Drive2.26_0",
+      "CommandShip_Drive3.76_0"
+    ],
+    "weapons": [
+      "CommandShip_Hangars-1",
+      "CommandShip_Hangars1"
+    ],
+    "cargo": [],
+    "detachable": [
+      "CommandShip_Ring",
+      "CommandShip_Citadel",
+      "CommandShip_Hangars-1",
+      "CommandShip_Drive-0.76_0",
+      "CommandShip_Drive-2.26_0",
+      "CommandShip_Drive-3.76_0",
+      "CommandShip_Hangars1",
+      "CommandShip_Drive0.76_0",
+      "CommandShip_Drive2.26_0",
+      "CommandShip_Drive3.76_0"
+    ],
+    "emissive": [
+      "Lamp",
+      "Ion"
+    ],
+    "lod": [],
+    "anchors": {
+      "engineMaterial": "Ion",
+      "muzzleMaterial": "Ash",
+      "impacts": [
+        "CommandShip_Hull"
+      ],
+      "sensors": [],
+      "tips": [
+        {
+          "part": "CommandShip_Hangars-1",
+          "at": [
+            -3.9108,
+            1.1,
+            1.9858
+          ]
+        },
+        {
+          "part": "CommandShip_Hangars-1",
+          "at": [
+            -3.9108,
+            1.1,
+            2.2298
+          ]
+        },
+        {
+          "part": "CommandShip_Hangars1",
+          "at": [
+            -3.9108,
+            1.1,
+            -1.9858
+          ]
+        },
+        {
+          "part": "CommandShip_Hangars1",
+          "at": [
+            -3.9108,
+            1.1,
+            -2.2298
+          ]
+        }
       ]
     }
   }

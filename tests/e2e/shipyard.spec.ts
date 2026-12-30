@@ -65,7 +65,7 @@ test('inspects actual geometry, changes cameras and isolates preview state', asy
   await expect(button(page, 'Fire')).toHaveCount(0);
   await button(page, 'Compare').click();
   await ready(page);
-  await expect(page.locator('.yard-names strong')).toHaveText(['Scout 1.0×', 'Viper 1.2×', 'Explorer 1.6×']);
+  await expect(page.locator('.yard-names strong')).toHaveText(['Scout 1.00×', 'Viper 1.15×', 'Explorer 1.65×']);
   expect(loads).toHaveLength(3);
   await button(page, 'Present').click();
   await expect(page.locator('header')).toBeHidden();
@@ -93,6 +93,11 @@ test.describe('landscape', () => {
     await expect(page.locator('.yard-caption h2')).toHaveText('Explorer');
     await expect(page.locator('canvas')).toHaveCSS('touch-action', 'none');
     await expect(button(page, 'Reset View')).toBeInViewport();
+    await button(page, 'Ships').tap();
+    await choose(page, 'Faction', 'Trade Federation');
+    await button(page, 'Federation Shuttle').tap();
+    await ready(page);
+    await expect(page.locator('.yard-caption h2')).toHaveText('Federation Shuttle');
   });
 });
 test('a broken GLB gives an actionable error and another ship can load', async ({ page }) => {
@@ -116,4 +121,32 @@ test('reports unavailable WebGL without starting the battlefield', async ({ page
   await page.goto('/?shipyard=true');
   await expect(page.getByRole('alert')).toContainText('WebGL 2 unavailable', { timeout: 20000 });
   await expect(page.locator('.frontier')).toHaveCount(0);
+});
+test('filters and compares Federation and neutral ships', async ({ page }) => {
+  test.setTimeout(600000);
+  await page.goto('/?shipyard=true&ship=command_ship');
+  await ready(page);
+  await expect(page.locator('.yard-unit')).toHaveCount(7);
+  await button(page, 'Cutter').click();
+  await ready(page);
+  await expect(page.locator('.yard-caption h2')).toHaveText('Cutter');
+  await button(page, 'Compare').click();
+  await ready(page);
+  const names = page.locator('.yard-names strong');
+  await expect(names).toHaveCount(7);
+  await choose(page, 'Faction', 'All Ships');
+  await button(page, 'Compare All Ships').click();
+  await ready(page);
+  await expect(names).toHaveCount(10);
+  await choose(page, 'Scale', 'Normalized');
+  await expect(names.last()).toContainText('1.00×');
+  await button(page, 'Scout').click();
+  await ready(page);
+  await expect(names).toHaveCount(9);
+  await choose(page, 'Role pairs', 'scout,federation_shuttle');
+  await ready(page);
+  await expect(names).toHaveCount(2);
+  await choose(page, 'View', 'Command zoom');
+  await page.getByLabel('Ship labels').uncheck();
+  await expect(names.first()).toBeHidden();
 });
