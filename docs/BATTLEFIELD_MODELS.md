@@ -2,6 +2,8 @@
 
 ## Manual playtest
 
+- [All ten approved ships with performance overlay](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=approvedFleet&performance=1) starts paused. Select Resume to move the fleet.
+
 - [Normal gameplay with statistics](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?performance=1) starts with eight Scouts and two Vipers. Select a group, order movement and rotate the camera. Check team rings and selection. Buy an approved card and check deployment when available.
 - [Mixed fleet](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=destructionScale) starts paused. Check the Scout, Viper, Trade Escort and Flagship beside two tactical substitutes. Disable a ship and advance the clock.
 - [Duel](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=duel) and [retrieval](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=retrieval) exercise combat and recovery. Existing effects, wreckage and minimap representations remain independent of live GLBs.

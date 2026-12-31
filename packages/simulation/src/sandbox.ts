@@ -94,6 +94,22 @@ const comparison = (label: string, unitIds: string[], columns: number) => ({
   })) },
 });
 export const combatScenarios = {
+  approvedFleet: {
+    label: 'Approved fleet',
+    description: 'All ten approved ships. Resume to issue movement orders. F3 toggles performance statistics.',
+    focus: wreckFocus,
+    setup: {
+      ships: [
+        ['scout', 'federation_shuttle', 'viper', 'cutter'],
+        ['explorer', 'embassy_yacht', 'trade_escort'],
+        ['freighter', 'flagship', 'command_ship'],
+      ].flatMap((row, index) => row.map((unitId, column) => ({
+        owner: 'a' as const, unitId,
+        x: wreckFocus.x + (column - (row.length - 1) / 2) * (index === 0 ? 85 : 128),
+        y: wreckFocus.y + (index - 1) * 115,
+      }))),
+    },
+  },
   destructionScale: comparison('Ship Size Comparison',
     ['scout','viper','corvette','trade_escort','flagship','dreadnaught'],3),
   factionEffects: comparison('Faction Destruction Comparison',

@@ -37,3 +37,14 @@ test('missing model retains selectable silhouettes and the other GLBs', async ({
   await page.goto('/?performance=1');
   await expect(page.locator('.perf-panel pre')).toContainText('GLB 2 · Placeholders 8', { timeout: 60000 });
 });
+test('approved fleet link loads ten distinct battlefield models with statistics', async ({ page }) => {
+  const files = new Set<string>();
+  page.on('response', response => {
+    if (response.ok() && response.url().endsWith('.glb')) files.add(response.url());
+  });
+  await page.goto('/?sandbox=approvedFleet&performance=1');
+  const report = page.locator('.perf-panel pre');
+  await expect(report).toContainText('GLB 10 · Placeholders 0', { timeout: 90000 });
+  await expect(report).toContainText('Ships 10 · Visible 10');
+  expect(files.size).toBe(10);
+});
