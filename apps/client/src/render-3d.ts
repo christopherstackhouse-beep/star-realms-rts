@@ -1,3 +1,6 @@
+import { battlefieldModels, referenceLength } from './battlefield-models';
+import { Frustum, Matrix4, Sphere } from 'three';
+import { SHAPES } from './silhouettes';
 import {
   AmbientLight, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute,
@@ -13,10 +16,6 @@ import type { BattlefieldCamera } from './camera';
 const OWNERS = { a: 0x61ebd4, b: 0xb798fb };
 export const MAP_COLORS = { moon: '#70c6e8', mine: '#c49d74', relay: '#afb1ff', station: '#86eac1', stronghold: '#ef9d90', defense_station: '#a8c7ff', salvage_field: '#e0cb83' };
 const SHIP_LIMIT = 256;
-const SHAPES = {
-  scout: [[1.55, 0], [0.15, -0.53], [-0.95, -0.7], [-0.68, -0.18], [-1.16, 0], [-0.68, 0.18], [-0.95, 0.7], [0.15, 0.53]],
-  viper: [[1.7, 0], [-0.48, -1.08], [-1.08, -1.18], [-0.67, -0.35], [-1.2, 0], [-0.67, 0.35], [-1.08, 1.18], [-0.48, 1.08]],
-};
 
 function outline(unit: ShipProjection['model']) {
   const shape = new Shape();
@@ -34,7 +33,9 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
   const renderer = new WebGLRenderer({ canvas, antialias: !low, powerPreference: low ? 'low-power' : 'high-performance' });
   const light = new DirectionalLight(0xa8d4ff, 2.5);
   light.position.set(-2500, 3800, -1500);
-  scene.add(light, new AmbientLight(0xc4bddc, 1.65));
+  const rim = new DirectionalLight(0xfff2d6, 1.45);
+  rim.position.set(1500, 1800, 3100);
+  scene.add(light, rim, new AmbientLight(0xd7e3fc, 1.75));
   const dummy = new Object3D();
 
   function at(object: Object3D, point: Point, up = 0) {
@@ -154,7 +155,18 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
       scene.add(models, icons);
     }
   }
-  const dynamic = [selection, engines, ...[...batches.values()].flatMap(batch => [batch.models, batch.icons])];
+  const fleet = battlefieldModels(scene, SHIP_LIMIT);
+  const frustum = new Frustum(), projection = new Matrix4(), bounds = new Sphere();
+  const teams = new InstancedMesh(new RingGeometry(0.94, 1, 32).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.66, depthWrite: false }), SHIP_LIMIT);
+  const colors = { a: new Color(OWNERS.a), b: new Color(OWNERS.b) };
+  scene.add(teams);
+  let visible = 0,
+    glbs = 0,
+    icons = 0,
+    failed = 0;
+  let gpu: string | undefined;
+  const dynamic = [teams, selection, engines, ...[...batches.values()].flatMap(batch => [batch.models, batch.icons])];
   for (const mesh of dynamic) {
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -162,41 +174,101 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
   }
 
   return {
+    preload(ships:readonly ShipProjection[]){
+      for(const id of new Set(ships.map(ship=>ship.unitId)))fleet.lookup(id);
+    },
+    get revision() { return fleet.revision; },
+    metrics() {
+      if (!gpu) {
+        const gl = renderer.getContext();
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+      }
+      return {
+        visible,
+        glbs,
+        breakdown: `Icons ${icons} · Loading ${visible - glbs - icons - failed} · Failed ${failed}`,
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        gpu,
+      };
+    },
+    stats() {
+      const materials = new Set<Material>();
+      scene.traverse(object => {
+        if (object instanceof Mesh || object instanceof Points || object instanceof LineLoop || object instanceof GridHelper) {
+          for (const material of Array.isArray(object.material) ? object.material : [object.material]) materials.add(material);
+        }
+      });
+      return [renderer.info.render.calls,renderer.info.memory.geometries,materials.size].join(",");
+    },
     resize(width: number, height: number) {
       renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, 1.5));
       renderer.setSize(width, height, false);
     },
-    draw(rig: BattlefieldCamera, ships: readonly ShipProjection[], selected: ReadonlySet<string>, destination: Point | null) {
-      const distant = rig.distance > 3300;
+    draw(rig: BattlefieldCamera, ships: readonly ShipProjection[], selected: ReadonlySet<string>, destination: Point | null, multiplier = 1, full = false) {
+      const distant = !full && rig.distance > 3300;
+      const length = referenceLength * multiplier;
+      frustum.setFromProjectionMatrix(projection.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse));
+      visible = glbs = icons = failed = 0;
+      fleet.begin();
       grid.visible = rig.distance > 1000;
       for (const mesh of dynamic) mesh.count = 0;
       for (const ship of ships) {
-        const batch = batches.get(`${ship.owner}-${ship.model}`)!;
-        const mesh = distant ? batch.icons : batch.models;
-        const scale = distant ? Math.max(ship.radius, rig.distance * 0.005) : ship.radius;
+        const model = distant ? undefined : fleet.lookup(ship.unitId);
+        const scale = distant ? Math.max(ship.radius, rig.distance * 0.005) : ship.radius * multiplier;
         at(dummy, ship, 9);
+        const radius = model ? model.radius * length : scale * 1.86;
+        bounds.center.copy(dummy.position);
+        bounds.radius = radius;
+        if (!frustum.intersectsSphere(bounds)) continue;
+        visible++;
         dummy.rotation.set(0, -ship.heading, 0);
-        dummy.scale.setScalar(scale);
+        dummy.scale.setScalar(model ? length : scale);
         dummy.updateMatrix();
-        mesh.setMatrixAt(mesh.count++, dummy.matrix);
-        if (!distant && !low) {
-          at(dummy, { x: ship.x - Math.cos(ship.heading) * ship.radius, y: ship.y - Math.sin(ship.heading) * ship.radius }, 11);
+        if (model) {
+          const first = model.batches[0]!;
+          first.setMatrixAt(first.count++, dummy.matrix);
+          glbs++;
+          dummy.position.y = 2;
+          dummy.scale.setScalar(radius);
           dummy.updateMatrix();
-          engines.setMatrixAt(engines.count++, dummy.matrix);
+          teams.setColorAt(teams.count, colors[ship.owner]);
+          teams.setMatrixAt(teams.count++, dummy.matrix);
+        } else {
+          if (distant) icons++;
+          else if (fleet.failed(ship.unitId)) failed++;
+          const batch = batches.get(`${ship.owner}-${ship.model}`)!;
+          const mesh = distant ? batch.icons : batch.models;
+          mesh.setMatrixAt(mesh.count++, dummy.matrix);
+          if (!distant && !low) {
+            dummy.position.x -= Math.cos(ship.heading) * scale;
+            dummy.position.z -= Math.sin(ship.heading) * scale;
+            dummy.position.y = 11;
+            dummy.updateMatrix();
+            engines.setMatrixAt(engines.count++, dummy.matrix);
+          }
         }
         if (selected.has(ship.id)) {
           at(dummy, ship, 3);
+          dummy.scale.setScalar(model ? radius * 0.65 : scale);
           dummy.rotation.set(0, 0, 0);
           dummy.updateMatrix();
           selection.setMatrixAt(selection.count++, dummy.matrix);
         }
       }
-      for (const mesh of dynamic) mesh.instanceMatrix.needsUpdate = true;
+      fleet.finish();
+      if (teams.instanceColor && teams.count) teams.instanceColor.needsUpdate = true;
+      for (const mesh of dynamic) {
+        mesh.visible = mesh.count > 0;
+        if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+      }
       target.visible = destination !== null;
       if (destination) at(target, destination, 4);
       renderer.render(scene, rig.camera);
     },
     dispose() {
+      fleet.dispose();
       const geometries = new Set<BufferGeometry>();
       const materials = new Set<Material>();
       scene.traverse(object => {

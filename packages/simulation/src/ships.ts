@@ -1,3 +1,4 @@
+import { isPlayableShip } from './fleet-lab';
 import { PLAYER_IDS } from '@star-realms/protocol';
 import type { PlayerId, Point, ShipProjection, Stance, TargetPriority } from '@star-realms/protocol';
 import { clamp, clampPoint, distance, turnDelta } from './battlefield';
@@ -57,6 +58,9 @@ export interface Ship {
   speed: number;
   route: Point[];
   formationHeading: number | null;
+  wasTrading?: boolean;
+  escortTarget?: string;
+  assignment?: 'hold' | 'trade' | 'defend' | 'escort' | 'manual';
   tradeRun: TradeRun | null;
   readonly tradeSafety: TradeSafety;
   readonly combat: ShipCombat;
@@ -91,6 +95,7 @@ export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean
 export function spawnShip(
   id: string, owner: PlayerId, unit: UnitDesign, desired: Point, field: Battlefield, occupied: readonly Ship[],
 ): Ship | undefined {
+  if (!isPlayableShip(unit)) return;
   const radius = 7 + unit.hull * 2;
   const position = spawnPosition(desired, field, radius, occupied);
   if (!position) return;
@@ -121,7 +126,7 @@ function spawnPosition(desired: Point, field: Battlefield, radius: number, occup
         y: desired.y + Math.sin(angle) * ring * 48,
       }, field, radius);
       if (clearSegment(candidate, candidate, field.obstacles, radius) &&
-          occupied.every(ship => distance(ship.position, candidate) >= ship.radius + radius + 6)) {
+          occupied.every(ship => ship.combat.disabledAt !== null || distance(ship.position, candidate) >= ship.radius + radius + 6)) {
         return candidate;
       }
     }

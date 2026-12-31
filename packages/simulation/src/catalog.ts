@@ -4,12 +4,21 @@ import balanceSource from '../../../data/balance/BALANCE_CONFIG.json' with { typ
 import mapSource from '../../../data/maps/THE_FRONTIER.json' with { type: 'json' };
 import unitSource from '../../../data/units/UNIT_DATABASE.json' with { type: 'json' };
 
+import recoverySource from '../../../data/balance/RECOVERY.json' with { type: 'json' };
+import { combatBalance } from './combat-balance';
+
 const id = z.string().regex(/^[a-z][a-z0-9_]*$/);
 const text = z.string().min(1);
 const nonnegative = z.number().nonnegative();
 const count = z.int().nonnegative();
 const positive = z.number().positive();
 const positiveCount = z.int().positive();
+
+const recovery = z.strictObject({
+  secondsByCost: z.record(z.string(), positiveCount),
+  capacityBySize: z.array(positiveCount).length(6),
+  overrides: z.record(id, z.strictObject({ seconds: positiveCount.optional(), capacity: positiveCount.optional() })),
+}).parse(recoverySource);
 
 const unitSchema = z.strictObject({
   id,
@@ -136,6 +145,12 @@ const sourceSchema = z.strictObject({
     const path = ['catalog', 'units', index];
     if (unitIds.has(unit.id)) report([...path, 'id'], `Duplicate unit ID: ${unit.id}`);
     unitIds.add(unit.id);
+    if (unit.type === 'ship') {
+      if (!combatBalance.units[unit.id]) report(path, 'Missing physical size');
+      if (!(recovery.overrides[unit.id]?.seconds ?? recovery.secondsByCost[unit.trade_cost])) {
+        report(path, 'Missing repair duration');
+      }
+    }
     if (unit.market === 'finite') {
       if (!unit.original_quantity) report([...path, 'original_quantity'], 'Finite units require a positive quantity');
       finiteQuantity += unit.original_quantity ?? 0;
@@ -196,7 +211,15 @@ const sourceSchema = z.strictObject({
   }
 }).transform(({ catalog, balance, map }) => Object.freeze({
   version: catalog.version,
-  units: catalog.units,
+  units: Object.freeze(catalog.units.map(unit => {
+    if (unit.type !== 'ship') return Object.freeze({ ...unit, capacity_used: 0 });
+    const override = recovery.overrides[unit.id];
+    const size = combatBalance.units[unit.id]!.size;
+    return Object.freeze({ ...unit,
+      repair_seconds: override?.seconds ?? recovery.secondsByCost[unit.trade_cost]!,
+      capacity_used: override?.capacity ?? recovery.capacityBySize[size]!,
+    });
+  })),
   finiteQuantity: catalog.units.reduce((total, unit) => total + (unit.market === 'finite' ? unit.original_quantity ?? 0 : 0), 0),
   balance,
   map,

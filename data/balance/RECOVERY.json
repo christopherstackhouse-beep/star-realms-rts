@@ -1,0 +1,8 @@
+{
+  "secondsByCost": { "1": 25, "2": 30, "3": 40, "4": 50, "5": 60, "6": 75, "7": 90, "8": 105 },
+  "capacityBySize": [1, 1, 1, 2, 2, 3],
+  "overrides": {
+    "scout": { "seconds": 15 },
+    "viper": { "seconds": 20 }
+  }
+}

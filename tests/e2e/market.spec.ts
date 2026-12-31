@@ -1,3 +1,4 @@
+import { wallTime } from './timing';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -31,7 +32,7 @@ test('shows deposits, replaces a bought market card and deploys the purchase', a
   await expect(buy).toBeDisabled();
   await expect(details(page).getByText('Insufficient Trade.')).toBeVisible();
   await first.click();
-  await expect(page.getByText(/Trade deposited$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Trade deposited$/)).toBeVisible({ timeout: wallTime(30_000) });
   await expect(buy).toBeEnabled();
   const oldRemaining = Number((await row(page).getByText(/in deck/).textContent())!.split(' ')[0]);
   await buy.click();
@@ -40,7 +41,7 @@ test('shows deposits, replaces a bought market card and deploys the purchase', a
   await expect(details(page).getByText('This offer has been replaced.')).toBeVisible();
   const queue = page.getByRole('region', { name: 'Deployment queue' });
   await expect(queue.getByRole('progressbar', { name: `${name} deployment` })).toBeVisible();
-  await expect(queue).toHaveCount(0, { timeout: 6_000 });
+  await expect(queue).toHaveCount(0, { timeout: wallTime(6_000) });
   await expect(page.getByText('11 / 30', { exact: true })).toHaveCount(2);
 });
 

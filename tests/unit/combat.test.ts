@@ -366,7 +366,7 @@ describe('M03.4 engagement profiles', () => {
   it('opens lateral space and immediately yields to a formation move', () => {
     const match = setup({ ships: [
       fixture('a', 'viper', 2200, 1982), fixture('a', 'viper', 2200, 2018),
-      fixture('b', 'stealth_needle', 2340, 2000, held),
+      fixture('b', 'cutter', 2340, 2000, held),
     ] });
     step(match, 45);
     const first = own(match, 'a'), second = own(match, 'a', 1);

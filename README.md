@@ -1,7 +1,12 @@
-# Star Realms RTS | Milestone 03
-Private fan prototype. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
+# Star Realms RTS | Milestone 04.2.2c
 
-Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_03.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
+[Play the complete fleet parade](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=approvedFleet&performance=1) · [Compare all 30 in the Shipyard](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&compare=all) · [Ten scenarios and benchmarks](docs/COMPLETE_FLEET.md) · [Model inventory](docs/FLEET_INVENTORY.md)
+
+Choose **Fleet tools** to place friendly or enemy ships. Select **Resume** to fly or fight. F3 toggles the overlay. The regular Trade Row keeps its prototype deck.
+
+Private fan prototype. Ships now recover automatically at home and share a capacity gate with new deployments. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
+
+Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_04.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
 
 The standalone balance JSON is canonical for runtime configuration; the embedded copy in the legacy unit database is archival and must not be loaded independently. The map JSON is an initial test layout, not a finalized art asset.
 
@@ -39,7 +44,17 @@ See [Milestone 02 economy rules](docs/MILESTONE_02.md) for the prototype deck, t
 
 ## Combat playtest
 
-Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers twelve repeatable engagements, including four [M03.4 combat trials](docs/MILESTONE_03_4.md). Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
+Open **Settings → Local combat sandbox** or visit `http://localhost:5173/?sandbox=duel`. The scenario picker offers twelve recovery trials and twelve repeatable combat engagements, including four [M03.4 combat trials](docs/MILESTONE_03_4.md). Select a ship and open **Fleet commands** to see its hull, choose stances and priorities, or issue combat orders. The same sandbox entry works on a Vercel preview. For all scenarios and combat rules, see [Milestone 03 combat](docs/MILESTONE_03.md).
+
+## Recovery playtest
+
+Open `?sandbox=recovery`, `?sandbox=massRecovery`, `?sandbox=instantRepair`, `?sandbox=capacityCrisis` or `?sandbox=readyReserve`. See [Milestone 04](docs/MILESTONE_04.md) for the repair and capacity table, scenario walkthrough and configuration. Run `npx tsx tests/combat-benchmark.ts` and `npx tsx tests/recovery-benchmark.ts` for headless timings including both projections.
+
+### Fleet reintegration
+
+Open **Recovery** on the left toolbar or tap the active capacity number. Select a repair to revisit its loss location. In **Fleet commands**, select a named fleet to set its **Reinforcement Orders** and rally flag. Select the homeworld to set a separate home flag. Escape cancels placement.
+
+Try [Fleet Reintegration](?sandbox=fleetReintegration), [Reinforcement Orders](?sandbox=reinforcementOrders), [Complete Fleet Loss](?sandbox=fleetLoss), [Blocked Reinforcement Route](?sandbox=reinforcementRoute), [Rally Point Management](?sandbox=rallyPoints) and [Recovery Interface](?sandbox=recoveryUI) on the running client. Each opens paused. Choose **Resume** to run the clock. See [M04.1 playtesting](docs/MILESTONE_04.md#fleet-playtesting) for steps and screenshots. Run `npx tsx tests/reinforcement-benchmark.ts` to measure ten fleets and 100 simultaneous returns.
 
 ## Checks
 
@@ -79,3 +94,47 @@ npm run test:e2e
 - The room assigns two seats. After a departure it closes to new joins, which prevents another session from inheriting a prior player's projection. Private lobby access and reconnection are future milestone work.
 - The inherited balance copy inside the unit database lacks fields from the standalone balance file. Validation uses the standalone file. The catalog contains 50 designs including Command Relay, while the roadmap's “Core roster” wording leaves the counting convention open. The 80-card total comes from the 46 finite market designs.
 - Blob World has a blank printed-defense field and a provisional hull of 7. Legacy weapon ranges and prose effects, including Junkyard's superseded scrap text, remain design inputs.
+
+### M04.1.1 · Forward staging
+
+Select a member and open **Fleet commands**. Change the whole fleet’s reinforcement setting at the top while preserving individual movement selection. Rejoin Fleet follows active members, Rally at Fleet Point holds at the forward flag, and Rally at Homeworld waits at home. New staging orders require a flag. Cancel placement to keep the previous setting.
+
+On the running client try `?sandbox=reinforcementOrders`, `?sandbox=rallyPoints` and `?sandbox=forwardRally`. In the forward trial disable two members, use Instant once twice and resume at 5×. Compare the gold fleet point and mint home flag. See the [manual checklist](docs/MILESTONE_04.md#retest).
+
+### M04.1.2 playtest
+
+Reinforcement Orders apply to future successful deployments. A ship in repair or reserve takes the latest order when it launches. Deployed ships keep their orders. Move a rally flag to move the automatic ships assigned to it.
+
+Try [forward staging](?sandbox=forwardRally), [repair and reserve](?sandbox=reinforcementOrders) and [flag relocation](?sandbox=rallyPoints) on the running client. See the [manual checks](docs/MILESTONE_04.md#future-deployment-orders).
+
+### M04.2.0 · Battlefield wreckage
+
+Start with [Basic Wreckage](?sandbox=wreckage). Disable a ship and click or tap its damaged hull. Open Recovery to highlight friendly losses. Ships waiting for a berth or capacity keep their wreckage until they launch. Enemy wreckage is sensor-limited and carries no repair data. Settings controls detail, strategic symbols and motion.
+
+Try [Mass Wreckage](?sandbox=massWreckage), [Capacity](?sandbox=wreckageCapacity), [Visibility](?sandbox=wreckageVisibility) and [Navigation](?sandbox=wreckageNavigation). See the [checklist and measurements](docs/MILESTONE_04.md#persistent-wreckage).
+
+### M04.2.1 · Destruction and retrieval
+
+Run the client and open a sandbox using one of the query strings below. Start paused, disable a ship, then step by 0.05 or 0.25 seconds or resume at 0.25× through 5×. Reset scenario clears the effects. Settings → Wreckage detail and Reduce wreckage motion apply to both persistent hulls and effects.
+
+- `?sandbox=destructionScale` compares six sizes.
+- `?sandbox=factionEffects` compares five visual styles.
+- `?sandbox=capitalDestruction` shows the full Dreadnaught sequence.
+- `?sandbox=massDestruction` supports groups of 5, 10, 20 or 48.
+- `?sandbox=retrieval` tests repair and capacity.
+- `?sandbox=lastStandEffects` compares an ordinary loss with the Explorer.
+- `?sandbox=effectsVisibility` tests enemy sensors.
+
+See the [playtest guide and performance report](docs/MILESTONE_04.md#m0421-playtest) and [capital sequence](docs/playtest/capital421.mp4).
+
+### M04.2.2a · Interactive Shipyard
+
+Open `?shipyard=true` on the client to inspect the approved Scout, Viper and Explorer GLBs. Use `&ship=viper`, `&compare=neutral` or `&stress=neutral&count=25` for direct access. This preview tool runs independently of gameplay. The battlefield continues to use its existing models. See [Ship assets and inspection controls](docs/SHIP_ASSET_PIPELINE.md) for file validation, attachment locations and performance guidance.
+
+### M04.2.2b · Trade Federation Shipyard
+
+[Inspect the Command Ship](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&ship=command_ship) or [compare all ten ships](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&compare=all). In Compare, pick a faction and use its Compare button, choose a role pair or toggle individual ships. Switch Scale between Relative and Normalized. View includes tactical zoom presets. See the [fleet report](docs/TRADE_FEDERATION.md) for links, screenshots, asset validation and performance limits. All visual lengths are provisional. Only the isolated Shipyard loads these models.
+
+### M04.2.2b.1 · Battlefield GLBs
+
+[Play a normal match](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/) or [inspect a paused mixed fleet](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=destructionScale&performance=1). The active fleet loads on demand. Open Settings for ship scale, full models at strategic zoom and the performance overlay (F3). [Controls, performance investigation and validation](docs/BATTLEFIELD_MODELS.md).

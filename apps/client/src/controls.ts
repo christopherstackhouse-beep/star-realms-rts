@@ -2,11 +2,16 @@ import type { PlayerId, Point, ShipProjection } from '@star-realms/protocol';
 import type { BattlefieldCamera } from './camera';
 import type { BattlefieldSession } from './session';
 
-export type TouchMode = 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
+export type TouchMode = 'rally' | 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
 
 export interface FieldActions {
+  placeShip?: ((point: Point) => void) | null;
+  wrecks: import('./wreckage').WreckOptions;
   selected: ReadonlySet<string>;
   touchMode: TouchMode;
+  home(): void;
+  marker: Point | null;
+  trainingFlags: { home: Point; fleet: Point | null } | null;
   inspect(shipId: string): void;
   canInspectEnemy: boolean;
   select(ids: readonly string[], additive: boolean): void;
@@ -18,6 +23,7 @@ export interface FieldActions {
 
 export function bindFieldControls(
   canvas: HTMLCanvasElement, stage: HTMLElement, box: HTMLElement, rig: BattlefieldCamera, session: BattlefieldSession,
+  layer: ReturnType<typeof import('./wreckage').createWreckLayer>,
   readActions: () => FieldActions, readRenderedShips: () => readonly ShipProjection[], homeworlds: readonly (Point & { readonly id: string })[],
 ) {
   const keys = new Set<string>();
@@ -60,7 +66,12 @@ export function bindFieldControls(
     const closest = screenShips(actions.canInspectEnemy && !additive ? null : true).map(ship => ({ ...ship, distance: Math.hypot(point.x - ship.x, point.y - ship.y) }))
       .sort((a, b) => a.distance - b.distance)[0];
     const picked = closest && closest.distance <= 20 ? closest : undefined;
-    if (picked && picked.owner !== session.current.playerId) actions.inspect(picked.id);
+    const hit = !picked && !additive && !actions.wrecks.cinematic && layer.pick(point);
+    if (hit) return actions.wrecks.inspect(hit.hull.key);
+    const ground = rig.ground(point, size().w, size().h);
+    if (!picked && !additive && ground && homeworlds.some(h => h.id === session.current.playerId &&
+        Math.hypot(ground.x-h.x, ground.y-h.y) < 165)) actions.home();
+    else if (picked && picked.owner !== session.current.playerId) actions.inspect(picked.id);
     else actions.select(picked ? [picked.id] : [], additive);
   };
   function panDelta(dx: number, dy: number) {
@@ -123,7 +134,9 @@ export function bindFieldControls(
     }
   }, options);
 
+  canvas.addEventListener('pointerleave', () => layer.hover(null), options);
   canvas.addEventListener('pointermove', event => {
+    layer.hover(event.pointerType === 'mouse' && !drag ? pixel(event) : null);
     const point = pixel(event);
     if (event.pointerType === 'touch' && touches.has(event.pointerId)) {
       const previous = touches.get(event.pointerId)!;
@@ -157,6 +170,20 @@ export function bindFieldControls(
 
   canvas.addEventListener('pointerup', event => {
     const point = pixel(event);
+    const spawn = readActions().placeShip;
+    if (
+      spawn &&
+      event.button === 0 &&
+      box.hidden &&
+      (event.pointerType !== 'touch' || (!touchMoved && touches.size === 1))
+    ) {
+      const { w, h } = size();
+      const target = rig.ground(point, w, h);
+      if (target) spawn(target);
+      touches.delete(event.pointerId);
+      drag = undefined;
+      return;
+    }
     if (event.pointerType === 'touch') {
       touches.delete(event.pointerId);
       if (!touchMoved && !touches.size) {

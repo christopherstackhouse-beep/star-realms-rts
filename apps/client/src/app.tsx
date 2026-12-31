@@ -1,17 +1,28 @@
+import { FleetTools,type Placement } from './fleet-tools';
+import { labMode } from '@star-realms/simulation';
+import {readScale} from './frame-samples';
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
+import { reinforcementMode, FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
 import type { Formation, Point, Stance, TargetPriority, CombatOrder } from '@star-realms/protocol';
 import { combatScenarios, getBattlefield, loadCatalog } from '@star-realms/simulation';
 import type { Catalog, CombatScenarioId } from '@star-realms/simulation';
 import { BattlefieldCamera, ZOOM_LEVELS } from './camera';
 import type { ZoomLevel } from './camera';
 import type { FieldActions, TouchMode } from './controls';
+import { RecoveryRoster } from './recovery-roster';
 import { HudTools } from './hud';
 import type { PanelId } from './hud';
 import { TradeRow } from './market';
 import { BattlefieldSession } from './session';
 import { SandboxPanel } from './sandbox-panel';
 
+import { hulls, pose } from './wreckage';
+import type { Quality, WreckOptions } from './wreckage';
+import { WreckInspection } from './wreck-inspection';
+
+function preference(key: string, fallback: string) {
+  try { return localStorage.getItem('frontier.' + key) ?? fallback; } catch { return fallback; }
+}
 const FrontierScene = lazy(() => import('./scene'));
 const catalogResult = loadCatalog();
 
@@ -34,22 +45,38 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const field = useMemo(() => getBattlefield(catalog.map), [catalog]);
   const [stress] = useState(() => import.meta.env.DEV && new URLSearchParams(location.search).get('stress') === '1');
   const [session] = useState(() => new BattlefieldSession(catalog, stress && !scenario, scenario));
+  const mode = labMode(scenario);
   const [camera] = useState(() => {
     const rig = new BattlefieldCamera(field.width, field.height, field.homeworlds.find(home => home.id === 'a')!);
     if (scenario) {
-      rig.setPreset(scenario === 'ranges' || scenario === 'harassment' ? 'command' : 'cinematic');
+      rig.setPreset(['capitalDestruction','factionEffects','destructionScale','lastStandEffects'].includes(scenario) ? 'cinematic' :
+        mode || scenario === 'ranges' || scenario === 'harassment' || 'recovery' in combatScenarios[scenario].setup ? 'command' : 'cinematic');
       rig.focus(combatScenarios[scenario].focus);
       rig.update(1);
     }
     return rig;
   });
   const view = useSyncExternalStore(session.subscribe, session.snapshot);
-  const [reveal, setReveal] = useState(false);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [reveal, setReveal] = useState(session.revealed);
   const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
   const inspectedEnemy = scenario && inspectedEnemyId
     ? session.ships.find(ship => ship.id === inspectedEnemyId && ship.owner !== view.playerId) : undefined;
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([]);
-  const [fleetId, setFleetId] = useState('');
+  const [managedId, setManagedId] = useState('');
+  const [initialFleet, setInitialFleet] = useState(view.fleets[0]?.id);
+  const [stageOnPlacement, setStageOnPlacement] = useState(false);
+  const [homeSelected, setHomeSelected] = useState(false);
+  const [rallyFleet, setRallyFleet] = useState('');
+  function place(id = '', stage = false) {
+    setStageOnPlacement(stage);
+    setRallyFleet(id);
+    if (!id) select([], false);
+    setHomeSelected(!id);
+    setNotice('');
+    setTouchMode('rally');
+    setPanel(null);
+  }
   const [activeFleetId, setActiveFleetId] = useState('');
   const [fleetName, setFleetName] = useState('');
   const [formation, setFormation] = useState<Formation>('balanced');
@@ -57,17 +84,58 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [cinematic, setCinematic] = useState(false);
   const [developmentVisibility, setDevelopmentVisibility] = useState(stress);
-  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches);
+  const [reduced, setReduced] = useState(() => preference('reduced', String(window.matchMedia('(prefers-reduced-motion: reduce), (pointer: coarse)').matches)) === 'true');
+  const [symbols, setSymbols] = useState(() => preference('symbols','true') === 'true');
+  const [still, setStill] = useState(() => preference('still', String(window.matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true');
+  const [monitor,setMonitor]=useState(()=>new URLSearchParams(location.search).get('performance')==='1');
+  const [modelScale,setModelScale]=useState(()=>readScale(preference('modelScale','1')));
+  const [fullModels,setFullModels]=useState(()=>preference('fullModels','false')==='true');
+  useEffect(()=>{
+    function toggle(event:KeyboardEvent){
+      if(event.key!=='F3')return;
+      event.preventDefault();
+      if(!event.repeat)setMonitor(value=>!value);
+    }
+    window.addEventListener('keydown',toggle);
+    return ()=>window.removeEventListener('keydown',toggle);
+  },[]);
+  const [quality, setQuality] = useState<Quality>(() => {
+    const q = preference('quality','high');
+    return q === 'low' || q === 'medium' ? q : 'high';
+  });
+  useEffect(() => {
+    try {
+      for (const [key,value] of Object.entries({ symbols, still, quality, reduced, modelScale, fullModels })) localStorage.setItem('frontier.'+key,String(value));
+    } catch { /* Preferences remain available for this session. */ }
+  }, [symbols,still,quality,reduced,modelScale,fullModels]);
+  const [wreck, setWreck] = useState<string | null>(null);
+  const units = useMemo(() => new Map(catalog.units.map(unit => [unit.id, unit])), [catalog]);
+  const losses = useMemo(() => hulls(view,units), [view,units]);
+  const detail = wreck && losses.find(h => h.key === wreck);
+  useEffect(() => { if (wreck && !detail) setWreck(null); }, [wreck,detail]);
   const activeFleet = view.fleets.find(fleet => fleet.id === activeFleetId);
-  const referenceFleet = view.fleets.find(fleet => fleet.id === fleetId);
   const requestedSelection = useMemo(() => new Set(activeFleet?.shipIds ?? selectedIds), [activeFleet, selectedIds]);
   const friendly = view.ships.filter(ship => ship.owner === view.playerId);
   const selectedShips = friendly.filter(ship => requestedSelection.has(ship.id));
   const actualSelection = selectedShips.map(ship => ship.id);
   const selected = new Set(inspectedEnemy ? [inspectedEnemy.id] : actualSelection);
+  // Inferred membership only scopes reinforcement settings. Movement uses activeFleet or actualSelection.
+  const contextFleet = activeFleet ?? view.fleets.find(f => actualSelection.length
+    ? actualSelection.every(id => f.shipIds.includes(id)) : f.id === initialFleet);
+  // Keep the explicit membership edit target separate from the contextual controls.
+  const managed = view.fleets.find(f => f.id === managedId);
+  const fleetId = contextFleet?.id ?? '';
+  useEffect(() => {
+    if (panel === 'fleet' && fleetId) document.getElementById('hud-panel')?.scrollTo(0, 0);
+  }, [fleetId, panel, activeFleetId]);
+  const stagingTrial = scenario === 'forwardRally' || scenario === 'reinforcementOrders' || scenario === 'rallyPoints';
   const stance = activeFleet?.stance ?? selectedShips[0]?.stance ?? 'defensive';
   const priority = activeFleet?.priority ?? selectedShips[0]?.priority ?? 'balanced';
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (homeSelected && panel === 'fleet') document.getElementById('home-orders')?.scrollIntoView({ block: 'nearest' });
+  }, [homeSelected, panel]);
 
   useEffect(() => {
     const timer = window.setInterval(() => session.update(performance.now()), session.sandboxClock ? session.period / 2 : session.period);
@@ -75,7 +143,11 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   }, [session]);
 
   function select(ids: readonly string[], additive: boolean) {
+    setWreck(null);
     setInspectedEnemyId(null);
+    setHomeSelected(false);
+    setInitialFleet(undefined);
+    if (!ids.length && !additive) setManagedId('');
     setActiveFleetId('');
     if (!additive) { setSelectedIds(ids); return; }
     const next = new Set(actualSelection);
@@ -92,7 +164,13 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   }
 
   function move(target: Point, targetId?: string) {
-    if (!actualSelection.length || cinematic || view.outcome !== 'playing') return;
+    if (touchMode === 'rally' && !cinematic) {
+      session.enqueue(rallyFleet ? { type: 'fleet-rally', fleetId: rallyFleet, target, ...(stageOnPlacement ? { stage: true as const } : {}) } : { type: 'home-rally', target });
+      setNotice('');
+      setTouchMode('pan');
+      return;
+    }
+    if ((!actualSelection.length && !activeFleet) || cinematic || view.outcome !== 'playing') return;
     if (touchMode === 'attack' || touchMode === 'escort') {
       if (!targetId) {
         setNotice(touchMode === 'attack' ? 'Choose a visible hostile ship or homeworld.' : 'Choose a friendly ship to escort.');
@@ -119,7 +197,13 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   }
 
   function cancel() {
+    if (placement) {
+      setPlacement(null);
+      return;
+    }
     if (cinematic) setCinematic(false);
+    else if (detail) setWreck(null);
+    else if (touchMode === 'rally') setTouchMode('pan');
     else if (panel) setPanel(null);
     else {
       setTouchMode('pan');
@@ -127,23 +211,52 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
     }
   }
 
+  const wrecks: WreckOptions = {
+    units, cinematic, symbols, still, quality: reduced ? 'low' : quality, selected: wreck, roster: panel === 'recovery',
+    inspect(key) {
+      select([],false);
+      setPanel(null);
+      setWreck(key);
+    },
+  };
   const actions: FieldActions = {
+    placeShip: placement
+      ? (point) => {
+          const ok = session.editFleet({ ...placement, point });
+          setPlacement(null);
+          setNotice(ok ? 'Fleet updated' : 'No free berth or ship limit reached');
+        }
+      : null,
+    wrecks,
     selected,
     touchMode,
+    home: () => {
+      if (cinematic) return;
+      select([], false);
+      setHomeSelected(true);
+      setPanel('fleet');
+    },
+    marker: cinematic ? null : homeSelected ? view.homeRally : (contextFleet?.rally ?? null),
+    trainingFlags:
+      !cinematic && stagingTrial
+        ? { home: view.homeRally, fleet: (contextFleet ?? view.fleets[0])?.rally ?? null }
+        : null,
     canInspectEnemy: scenario !== null,
-    inspect: id => {
+    inspect: (id) => {
       if (cinematic || !scenario) return;
       select([], false);
       setInspectedEnemyId(id);
     },
-    select: (ids, additive) => { if (!cinematic) select(ids, additive); },
+    select: (ids, additive) => {
+      if (!cinematic) select(ids, additive);
+    },
     move,
-    assignGroup: group => {
+    assignGroup: (group) => {
       if (!actualSelection.length) return;
       session.enqueue({ type: 'assign-group', group, shipIds: [...actualSelection] });
       setNotice(`Control group ${group} assigned`);
     },
-    recallGroup: group => {
+    recallGroup: (group) => {
       const ids = session.current.controlGroups[group];
       if (ids) {
         select(ids, false);
@@ -155,7 +268,6 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
 
   function setZoom(level: ZoomLevel) { camera.setPreset(level); }
   const activeFormation = activeFleet?.formation ?? formation;
-  const units = useMemo(() => new Map(catalog.units.map(unit => [unit.id, unit])), [catalog]);
   const counts = new Map<string, number>();
   for (const ship of selectedShips) counts.set(ship.unitId, (counts.get(ship.unitId) ?? 0) + 1);
   const tradeSelection = selectedShips.filter(ship => (units.get(ship.unitId)?.trade_value ?? 0) > 0);
@@ -168,6 +280,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
     <main className="shell">
       <Suspense fallback={<div className="frontier" aria-busy="true" />}>
         <FrontierScene field={field} camera={camera} session={session} actions={actions}
+          monitor={monitor} closeMonitor={()=>setMonitor(false)} modelScale={modelScale} fullModels={fullModels}
           reduced={reduced} cinematic={cinematic} leaveCinematic={() => setCinematic(false)}>
           {!cinematic && (
             <>
@@ -176,14 +289,56 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                 <dl className="resources" aria-label="Match resources">
                   <div><dt>Trade</dt><dd data-testid="trade-balance">{view.own.trade}</dd></div>
                   <div><dt>Authority</dt><dd>{view.own.authority}</dd></div>
-                  <div><dt>Active capacity</dt><dd>{view.activeCapacity} / {view.own.capacity}</dd></div>
-                  <div><dt>Contracted capacity</dt><dd>{view.contractedCapacity} / {view.own.capacity}</dd></div>
+                  <div className={view.contractedCapacity > view.own.capacity ? 'capacity-warning' : ''}>
+                    <dt>Active capacity</dt><dd><button className="capacity-link" aria-label="Fleet capacity details"
+                      onClick={() => setPanel(panel === 'recovery' ? null : 'recovery')}>{view.activeCapacity} / {view.own.capacity}</button></dd>
+                  </div>
+                  <div className={view.contractedCapacity > view.own.capacity ? 'capacity-warning' : ''}><dt>Contracted capacity</dt><dd>{view.contractedCapacity} / {view.own.capacity}</dd></div>
                   <div><dt>Match time</dt><dd>{timeLabel(view.tick / view.tickRate)}</dd></div>
                 </dl>
               </header>
-              <HudTools active={panel} onChange={setPanel}>
+              {touchMode === 'rally' && <div className="cancel-rally">
+                {stageOnPlacement && <span role="status">Fleet rally point required. Tap open ground to set it and enable staging.</span>}
+                <button onClick={cancel}>Cancel rally placement</button>
+              </div>}
+              {detail && <WreckInspection hull={detail} view={view} close={() => setWreck(null)} locate={() => {
+                setPanel('recovery');
+                requestAnimationFrame(() => document.querySelector('.repair-entry[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' }));
+              }} />}
+              <HudTools active={panel} onChange={next => { setWreck(null); setPanel(next); }} badge={view.recovery.filter(j => j.state !== 'pending').length}>
+                {panel === 'recovery' && <RecoveryRoster view={view} units={units} camera={camera}
+                  focused={detail ? detail.job?.shipId : undefined} locate={id => {
+                    const h = losses.find(item => item.job?.shipId === id);
+                    select([],false);
+                    setWreck(h?.key ?? null);
+                    if (h) camera.focus(pose(h,view,wrecks,camera));
+                  }} />}
                 {panel === 'fleet' && (
                   <>
+                    {contextFleet && <section className="command-section dispatch" aria-label="Fleet reinforcements">
+                      <label htmlFor="standing-orders"><strong>{contextFleet.name} · Reinforcement Orders</strong></label>
+                      {actualSelection.length > 0 && actualSelection.length < contextFleet.shipIds.length &&
+                        <small>{actualSelection.length} selected · Settings apply to the entire fleet</small>}
+                      <select id="standing-orders" aria-label="Reinforcement Orders" aria-describedby="standing-help" value={contextFleet.mode} onChange={event => {
+                        const result = reinforcementMode.safeParse(event.target.value);
+                        if (!result.success) return;
+                        if (result.data === 'fleet' && !contextFleet.rally) place(contextFleet.id, true);
+                        else session.enqueue({ type: 'reinforcement', fleetId: contextFleet.id, mode: result.data });
+                      }}>
+                        <option value="rejoin">Rejoin Fleet</option>
+                        <option value="fleet">Rally at Fleet Point</option>
+                        <option value="home">Rally at Homeworld</option>
+                      </select>
+                      <small id="standing-help">Determines where ships go after completing repairs. Ships already deployed retain their current orders.</small>
+                      {!contextFleet.rally && (contextFleet.mode === 'fleet' || view.reinforcements.some(j =>
+                        j.assignment === 'fleet' && contextFleet.shipIds.includes(j.shipId))) &&
+                        <small>Fleet point unavailable. Assigned ships use home until a replacement is set.</small>}
+                      <div className="dispatch-actions">
+                        <button onClick={() => place(contextFleet.id)}>Set Fleet Rally Point</button>
+                        {contextFleet.rally && <button onClick={() =>
+                          session.enqueue({ type: 'clear-rally', fleetId: contextFleet.id })}>Clear Fleet Rally Point</button>}
+                      </div>
+                    </section>}
                     <section className="command-section" aria-label="Selection">
                       <h3>{activeFleet?.name ?? 'Selection'}</h3>
                       <p className="muted">
@@ -234,7 +389,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                           setTouchMode('select');
                           setPanel(null);
                         }}>Multi-select</button>
-                        <button aria-pressed={touchMode === 'move'} disabled={!selectedShips.length} onClick={() => {
+                        <button aria-pressed={touchMode === 'move'} disabled={!selectedShips.length && !activeFleet?.shipIds.length} onClick={() => {
                           setTouchMode('move');
                           setPanel(null);
                         }}>Tap move</button>
@@ -261,18 +416,37 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                       </select>
                       <p className="muted">Disabled ships: {view.disabledShips.length}</p>
                     </section>
+                    <section id="home-orders" className="command-section" aria-label="Homeworld orders">
+                      <button aria-pressed={homeSelected} onClick={actions.home}>Select homeworld</button>
+                      <div className="button-pair">
+                        <button onClick={() => place()}>Set Rally Point</button>
+                        <button disabled={!view.customRally} onClick={() => session.enqueue({ type: 'reset-rally' })}>Reset Rally Point</button>
+                      </div>
+                    </section>
                     <section className="command-section" aria-label="Named fleet management">
                       <label htmlFor="fleet">Named fleets</label>
                       <select id="fleet" value={fleetId} onChange={event => {
                         const id = event.target.value;
                         setInspectedEnemyId(null);
-                        setFleetId(id);
+                        setHomeSelected(false);
+                        setInitialFleet(undefined);
+                        setManagedId(id);
                         setActiveFleetId(id);
                         setSelectedIds([]);
                       }}>
                         <option value="">Choose a fleet</option>
                         {view.fleets.map(fleet => <option key={fleet.id} value={fleet.id}>{fleet.name} ({fleet.shipIds.length})</option>)}
                       </select>
+                      {managed && managed !== contextFleet && actualSelection.length > 0 &&
+                        <button onClick={() => session.enqueue({ type: 'fleet-members', action: 'add',
+                          fleetId: managed.id, shipIds: actualSelection })}>Add selected to {managed.name}</button>}
+                      {contextFleet && <>
+                        <button onClick={() => {
+                          session.enqueue({ type: 'disband', fleetId });
+                          setManagedId('');
+                          select([], false);
+                        }}>Disband {contextFleet.name}</button>
+                      </>}
                       <form className="fleet-form" onSubmit={event => {
                         event.preventDefault();
                         if (!fleetName.trim() || !actualSelection.length) return;
@@ -283,11 +457,13 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                         <input aria-label="New fleet name" placeholder="New fleet name" maxLength={32} value={fleetName} onChange={event => setFleetName(event.target.value)} />
                         <button disabled={!selectedShips.length || !fleetName.trim()}>Create</button>
                       </form>
-                      {referenceFleet && (
+                      {contextFleet && (
                         <div className="button-pair">
-                          <button disabled={!referenceFleet.shipIds.length} onClick={() => {
+                          <button disabled={!contextFleet.shipIds.length} onClick={() => {
                             setInspectedEnemyId(null);
-                            setActiveFleetId(referenceFleet.id);
+                            setHomeSelected(false);
+                            setManagedId(contextFleet.id);
+                            setActiveFleetId(contextFleet.id);
                           }}>Select fleet</button>
                           <button disabled={!selectedShips.length} onClick={() => {
                             session.enqueue({ type: 'fleet-members', action: 'add', fleetId, shipIds: [...actualSelection] });
@@ -338,6 +514,19 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                 {panel === 'settings' && (
                   <div className="command-section">
                     <label className="check"><input type="checkbox" checked={reduced} onChange={event => setReduced(event.target.checked)} /> Reduced graphics</label>
+                    <label className="check"><input type="checkbox" checked={monitor} onChange={e=>setMonitor(e.target.checked)} /> Performance overlay (F3)</label>
+                    <label>Ship scale · {modelScale.toFixed(2)}×
+                      <input aria-label="Ship scale" type="range" min="0.5" max="3" step="0.05" value={modelScale} onChange={e=>setModelScale(+e.target.value)} />
+                    </label>
+                    <button onClick={()=>setModelScale(1)}>Reset ship scale</button>
+                    <label className="check"><input type="checkbox" checked={fullModels} onChange={e=>setFullModels(e.target.checked)} /> Full models at strategic zoom</label>
+                    <label>Wreckage detail
+                      <select value={wrecks.quality} disabled={reduced} onChange={e => setQuality(e.target.value as Quality)}>
+                        <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                      </select>
+                    </label>
+                    <label className="check"><input type="checkbox" checked={symbols} onChange={e => setSymbols(e.target.checked)} /> Strategic wreckage symbols</label>
+                    <label className="check"><input type="checkbox" checked={still} onChange={e => setStill(e.target.checked)} /> Reduce wreckage motion</label>
                     {import.meta.env.DEV && (
                       <label className="check"><input type="checkbox" checked={developmentVisibility} onChange={event => {
                         setDevelopmentVisibility(event.target.checked);
@@ -353,7 +542,11 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                   </div>
                 )}
               </HudTools>
-              {scenario && <SandboxPanel scenario={scenario} onScenario={onScenario} restart={restart} session={session}
+              {scenario && <SandboxPanel
+                tools={mode && <FleetTools session={session} catalog={catalog} selected={[...selected]} mode={mode}
+                  placement={placement} place={setPlacement} scale={modelScale} setScale={setModelScale}
+                  monitor={monitor} setMonitor={setMonitor} />}
+                wrecks={wrecks} selection={actualSelection} scenario={scenario} onScenario={onScenario} restart={restart} session={session}
                 tick={view.tick} reveal={reveal} setReveal={value => {
                   session.setReveal(value);
                   setReveal(value);
@@ -387,7 +580,7 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                 <p className="selection-readout"><strong data-testid="selected-count">{selectedShips.length}</strong> selected</p>
                 {touchMode !== 'pan' && <p>{touchMode === 'select' ? 'Tap ships to toggle selection' : touchMode === 'attack' ? 'Choose a hostile target' :
                   touchMode === 'escort' ? 'Choose a friendly ship' : 'Choose a destination'}</p>}
-                {(notice || session.status) && <p role="status">{notice || session.status}</p>}
+                {(notice || session.status) && <p role="status" className={session.status.startsWith('Rally rejected') && !notice ? 'flag-error' : ''}>{notice || session.status}</p>}
               </div>
             </>
           )}

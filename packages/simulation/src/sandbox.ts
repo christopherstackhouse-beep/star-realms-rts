@@ -1,3 +1,4 @@
+import { fleetPresets, isPlayableShip, type LabMode } from './fleet-lab';
 import type { PlayerId, Point, Stance } from '@star-realms/protocol';
 import type { Battlefield } from './battlefield';
 import type { Catalog } from './catalog';
@@ -12,10 +13,37 @@ export interface SandboxShip extends Point {
   readonly battery?: boolean;
   readonly raid?: boolean;
 }
+export type RecoveryAction =
+  | { kind: 'enemy-loss' }
+  | { kind: 'picket'; near: boolean }
+  | { kind: 'disable'; ids: readonly string[] }
+  | { kind: 'blockade'; enabled: boolean }
+  | { kind: 'capacity-drill'; limited: boolean }
+  | { kind: 'relay'; enabled: boolean }
+  | { kind: 'instant'; recurring: boolean; source?: string };
+
 export interface SandboxSetup {
+  readonly fleetLab?: LabMode;
+  readonly recovery?: {
+    enemyTrial?: boolean;
+    wingStart?: number;
+    picket?: boolean;
+    extra?: number;
+    purchase?: boolean;
+    capacityDrill?: boolean;
+    wing?: number;
+    rally?: Point;
+    home?: Point;
+    forward?: boolean;
+    corridor?: boolean;
+    relay?: boolean;
+    disabled?: number;
+    reserveTrial?: boolean;
+  };
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
+  readonly blockade?: readonly SandboxShip[];
   readonly raiders?: readonly SandboxShip[];
 }
 
@@ -33,14 +61,129 @@ function capitalSetup(screen: boolean): SandboxSetup {
   ] };
 }
 
+function recoveryTrial(label: string, description: string, units: string[], recovery: SandboxSetup['recovery'] = {}) {
+  const ships: SandboxShip[] = units.map((unitId, i) => ({
+    owner: 'a', unitId, x: 840 + (i % 6) * 84, y: 1840 + Math.floor(i / 6) * 84,
+  }));
+  return { label, description, focus: { x: 1040, y: 2000 }, setup: { ships, recovery, autoTrade: true } };
+}
+
+const wing = ['scout', 'viper', 'explorer', 'corvette', 'battle_blob'];
+const guards = Array<string>(28).fill('viper');
+
+function fleetTrial(label: string, description: string, corridor = false) {
+  const rally = { x: 1230, y: 1710 };
+  const ships: SandboxShip[] = ['viper', 'corvette', 'viper', 'battle_blob'].map((unitId, i) =>
+    ({ owner: 'a', unitId, x: 2090 - Math.floor((i + 1) / 2) * 45, y: 2000 + [0, 55, -55, 110][i]! }));
+  if (corridor) for (const y of [1650, 2000, 2350]) {
+    ships.push({ owner: 'a', unitId: 'viper', x: 1210, y, stance: 'hold' });
+  }
+  return { label, description, focus: { x: 1510, y: 2000 }, setup: {
+    autoTrade: true, ships, recovery: { wing: 4, rally, corridor },
+    ...(corridor ? {
+      blockade: squad('b', 'viper', 1490, 2000, 23).map(s => ({ ...s, stance: 'hold' as const })),
+      raiders: squad('b', 'viper', 1490, 2000, 3).map(s => ({ ...s, stance: 'hold' as const })) } : {}),
+  } };
+}
+
+function stagingTrial(label: string, description: string, forward = false, capacityDrill = false) {
+  const trial = fleetTrial(label, description, forward);
+  return { ...trial, setup: { ...trial.setup, recovery: { ...trial.setup.recovery, forward, capacityDrill,
+    home: { x: 980, y: 2340 }, rally: { x: 1630, y: 1740 } } } };
+}
+
+const wreckDesigns = ['scout', 'viper', 'explorer', 'corvette', 'trade_escort', 'dreadnaught'];
+export function wreckField(count: number, width = 8): SandboxShip[] {
+  return Array.from({ length: count }, (_, i) => ({
+    owner: 'a', unitId: wreckDesigns[i % wreckDesigns.length]!,
+    x: 1900 + (i % width - (width - 1) / 2) * 110,
+    y: 2000 + (Math.floor(i / width) - (Math.ceil(count / width) - 1) / 2) * 110,
+  }));
+}
+
+const wreckFocus = { x: 1900, y: 2000 };
+const comparison = (label: string, unitIds: string[], columns: number) => ({
+  label, description: 'Compare individual losses or disable all. Try 0.25× and cinematic zoom.',
+  focus: wreckFocus, setup: { recovery: {}, ships: unitIds.map((unitId, i) => ({
+    owner: 'a' as const, unitId,
+    x: 1900 + (i % columns - (Math.min(columns, unitIds.length-i+i%columns)-1)/2)*205,
+    y: 2000 + (Math.floor(i/columns) - (Math.ceil(unitIds.length/columns)-1)/2)*175,
+  })) },
+});
 export const combatScenarios = {
+  ...fleetPresets,
+  destructionScale: comparison('Ship Size Comparison',
+    ['scout','viper','corvette','trade_escort','flagship','dreadnaught'],3),
+  factionEffects: comparison('Faction Destruction Comparison',
+    ['viper','blob_destroyer','trade_escort','battle_mech','corvette'],3),
+  capitalDestruction: comparison('Capital Ship Destruction',['dreadnaught'],1),
+  massDestruction: { label: 'Mass Destruction', description: 'Disable 5, 10, 20 or all 48. Compare effects diagnostics with different quality settings.',
+    focus: wreckFocus, setup: { ships: wreckField(48), recovery: { extra: 100 } } },
+  retrieval: { label: 'Reconstruction Retrieval', description: 'Disable the three forward ships. Lose relay, repair instantly, then add relay. Reset to try timed launches.',
+    focus: wreckFocus, setup: { recovery: { relay: true, wing: 3 },
+      ships: [...wreckField(3,3).map((ship,i) => ({ ...ship, unitId: ['scout','corvette','dreadnaught'][i]! })),
+        ...Array.from({ length: 30 }, (_,i) => ({ owner: 'a' as const, unitId: 'viper',
+          x: 860 + i%6*50, y: 1670 + Math.floor(i/6)*60 }))] } },
+  lastStandEffects: { label: 'Last Stand Effects', description: 'Disable the Viper on the left, then the Explorer beside the enemy. The segmented offensive wave requires a live target.',
+    focus: wreckFocus, setup: { recovery: {}, ships: [
+      { owner: 'a', unitId: 'viper', x: 1700, y: 2000, stance: 'hold' },
+      { owner: 'a', unitId: 'explorer', x: 1960, y: 2000 },
+      { owner: 'b', unitId: 'scout', x: 2010, y: 2000, stance: 'hold' },
+      { owner: 'a', unitId: 'scout', x: 1850, y: 1860, stance: 'hold' },
+    ] } },
+  effectsVisibility: { label: 'Visual Effect Privacy', description: 'Disable enemy, withdraw and restore sensor. Reset and withdraw before the loss to reveal a quiet wreck. Leave hidden for 21 seconds to test launch.',
+    focus: wreckFocus, setup: { recovery: { picket: true, enemyTrial: true }, ships: [
+      { owner: 'a', unitId: 'scout', x: 1050, y: 1950, stance: 'hold' },
+      { owner: 'a', unitId: 'scout', x: 1900, y: 2000, stance: 'hold' },
+      { owner: 'b', unitId: 'viper', x: 2150, y: 2000, stance: 'hold' },
+    ] } },
+  wreckage: { label: 'Basic Wreckage', description: 'Select a ship and disable it, or disable all six. Tap a broken hull or open Recovery.',
+    focus: wreckFocus, setup: { ships: wreckField(6, 3), recovery: { wing: 6 } } },
+  massWreckage: { label: 'Mass Wreckage', description: 'Disable all 40. Compare strategic symbols and the Recovery overlay, then resume at 5×.',
+    focus: wreckFocus, setup: { ships: wreckField(40), recovery: { extra: 100 } } },
+  wreckageCapacity: { label: 'Wreckage and Capacity', description: 'Lose relay. Two repairs and a new Explorer share the queue. Use Instant twice, then add relay.',
+    focus: wreckFocus, setup: { ships: [...wreckField(2, 2), ...guards.concat(['viper','viper']).map((unitId,i) =>
+      ({ owner: 'a' as const, unitId, x: 860 + i%6*53, y: 1700 + Math.floor(i/6)*60 }))],
+      recovery: { disabled: 2, relay: true, purchase: true } } },
+  wreckageVisibility: { label: 'Wreckage Visibility', description: 'Inspect the enemy hull on the right. Withdraw the sensor Scout, restore it, then withdraw for 21 seconds.',
+    focus: wreckFocus, setup: { recovery: { picket: true, disabled: 1 }, ships: [
+      { owner: 'a', unitId: 'explorer', x: 1670, y: 2000 },
+      { owner: 'a', unitId: 'scout', x: 1900, y: 2000, stance: 'hold' },
+      { owner: 'b', unitId: 'viper', x: 2150, y: 2000, stance: 'hold' },
+    ] } },
+  wreckageNavigation: { label: 'Wreckage and Navigation', description: 'Move or attack-move Kestrel through the hulls toward the right. Watch Scout trade and fire across the field.',
+    focus: { x: 1300, y: 2000 }, setup: { autoTrade: true, recovery: { disabled: 12, wing: 4, wingStart: 12, extra: 40 },
+      ships: [...wreckField(12,3).map(s => ({ ...s, x: s.x - 600 })),
+        ...squad('a','viper',1060,2000,4), ...squad('b','viper',1540,2000,4),
+        { owner: 'a', unitId: 'scout', x: 1450, y: 2190 }] } },
+
+  forwardRally: stagingTrial('Forward Reinforcement Staging',
+    'Stage two ships at gold. Change future orders to home, then disable and repair member 3.', true),
+  fleetReintegration: fleetTrial('Fleet Reintegration', 'Disable the lead Viper. Resume at 5× and move Kestrel during its return.'),
+  reinforcementOrders: stagingTrial('Reinforcement Orders', 'Change orders during repair or travel. Limit capacity before repair to test reserve, then restore it.', false, true),
+  fleetLoss: fleetTrial('Complete Fleet Loss', 'Disable all. Watch Kestrel assemble at its flag, or issue a fresh fleet move.'),
+  reinforcementRoute: fleetTrial('Blocked Reinforcement Route', 'Disable the lead Viper. Deploy threats for a detour. Close the corridor for fallback, then withdraw.', true),
+  rallyPoints: stagingTrial('Rally Point Management', 'Stage ships at gold. Change future orders to home. Move, clear and replace gold to test existing assignments.'),
+  recoveryUI: recoveryTrial('Recovery Interface', 'Open Recovery. Step four seconds to fill reserve. Add a relay for more capacity.',
+    ['dreadnaught', 'viper', 'corvette', 'scout', 'explorer', 'battle_blob', ...guards, 'viper', 'viper'],
+    { wing: 3, disabled: 6, reserveTrial: true, relay: true }),
+
+  recovery: recoveryTrial('Basic Recovery', 'Disable a ship, then step or resume to watch its return.', wing),
+  massRecovery: recoveryTrial('Mass Casualty', 'Disable all 25 ships. Compare five independent groups at 5×.',
+    Array<string>(5).fill('').flatMap(() => wing)),
+  instantRepair: recoveryTrial('Instant Repair', 'Try instant repairs. With no repairs left, store a recurring charge and disable a ship.',
+    wing, { disabled: 4 }),
+  capacityCrisis: recoveryTrial('Capacity Crisis', 'Lose the relay, disable one fighter and wait 20 seconds. Restore capacity to release it.',
+    [...guards, 'dreadnaught', 'battle_blob', 'viper'], { relay: true }),
+  readyReserve: recoveryTrial('Reserve Management', 'Relay lost. A capital finishes at 4s, a purchase at 6s and two fighters at 20s. Disable a guard to free a slot.',
+    ['dreadnaught', 'viper', 'viper', ...guards], { relay: true, disabled: 3, reserveTrial: true }),
   ranges: {
     label: 'Engagement Range Comparison',
     description: 'Viper, Corvette and Battle Blob approach stationary targets in separate lanes. Compare their firing distances.',
     focus: { x: 2260, y: 2000 },
     setup: { ships: ['viper', 'corvette', 'battle_blob'].flatMap((unitId, index) => [
       ...squad('a', unitId, 2400 - [200, 300, 500][index]!, 1650 + index * 350, 1),
-      { owner: 'b' as const, unitId: 'stealth_needle', x: 2400, y: 1650 + index * 350, stance: 'hold' as const },
+      { owner: 'b' as const, unitId: 'cutter', x: 2400, y: 1650 + index * 350, stance: 'hold' as const },
     ]) },
   },
   swarm: {
@@ -124,7 +267,7 @@ export type CombatScenarioId = keyof typeof combatScenarios;
 export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battlefield, occupied: readonly Ship[] = [], group = 'sandbox') {
   const ships: Ship[] = [];
   for (const [index, fixture] of setup.ships.entries()) {
-    const unit = catalog.units.find(item => item.id === fixture.unitId && item.type === 'ship');
+    const unit = catalog.units.find((item) => item.id === fixture.unitId && isPlayableShip(item));
     if (!unit) throw new Error(`Unknown sandbox ship: ${fixture.unitId}`);
     const ship = spawnShip(`${fixture.owner}-${group}-${index + 1}`, fixture.owner, fixture.battery ? { ...unit, sandboxBattery: true } : unit, fixture, field, [...occupied, ...ships]);
     if (!ship) throw new Error('No safe sandbox berth');

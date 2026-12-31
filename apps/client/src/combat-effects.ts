@@ -12,13 +12,12 @@ const colors: Record<string, string> = {
 export function drawCombatEffects(
   context: CanvasRenderingContext2D, camera: BattlefieldCamera, width: number, height: number,
   ships: readonly ShipProjection[], selected: ReadonlySet<string>, effects: readonly CombatEffect[],
-  tickRate: number, simSeconds: number,
+  tickRate: number, simSeconds: number, cinematic = false, stands?: ReadonlySet<number>, still = false,
 ) {
-  context.clearRect(0, 0, width, height);
   let bars = 0;
   let displayed = 0;
   const screen = (position: { x: number; y: number }, elevation = 18) => camera.screen(position, width, height, elevation);
-  for (const ship of ships) {
+  if (!cinematic) for (const ship of ships) {
     if (!selected.has(ship.id) && ship.hull >= ship.maxHull) continue;
     const pos = screen(ship, ship.radius + 14);
     if (!pos.visible || pos.x < 0 || pos.y < 0 || pos.x > width || pos.y > height) continue;
@@ -33,6 +32,7 @@ export function drawCombatEffects(
   }
 
   for (const effect of effects) {
+    if (effect.kind === 'disabled' || (effect.kind === 'last-stand' && !stands?.has(effect.id))) continue;
     const age = simSeconds - effect.tick / tickRate;
     const life = effect.kind === 'beam' ? 0.36 : 0.62;
     if (age >= life || age < 0) continue;
@@ -52,13 +52,38 @@ export function drawCombatEffects(
         context.stroke();
       }
     }
-    const blast = effect.kind === 'last-stand' ?
-      Math.max(11, (effect.radius ?? 70) * height / camera.distance) :
-      effect.kind === 'disabled' ? 24 : 8;
+    if (effect.kind === 'last-stand') {
+      // Only an authoritative offensive discharge gets the segmented wave.
+      const r = Math.max(12,(effect.radius ?? 70)*height*1.207/camera.distance)*(still ? 1 : 1-fade*.8);
+      context.save();
+      context.translate(at.x,at.y);
+      context.scale(1,Math.sin(camera.pitch));
+      context.globalAlpha = fade*(still ? .48 : .95);
+      context.strokeStyle = '#fff1b2';
+      context.lineWidth = 2.5;
+      context.setLineDash([r*.35,r*.09]);
+      context.beginPath();
+      context.arc(0,0,r,0,Math.PI*2);
+      context.stroke();
+      context.setLineDash([]);
+      context.strokeStyle = '#ff8648';
+      for (let i=0;i<8;i++) {
+        context.rotate(Math.PI/4);
+        context.beginPath();
+        context.moveTo(r*.67,-3);
+        context.lineTo(r,0);
+        context.lineTo(r*.67,3);
+        context.stroke();
+      }
+      context.restore();
+      displayed++;
+      continue;
+    }
+    const blast = 8;
     context.beginPath();
     context.arc(at.x, at.y, 2 + blast * (1 - fade * 0.8), 0, Math.PI * 2);
     context.fillStyle = color;
-    context.globalAlpha = fade * (effect.kind === 'last-stand' ? 0.15 : 0.31);
+    context.globalAlpha = fade * 0.31;
     context.fill();
     context.globalAlpha = fade * 0.9;
     context.strokeStyle = color;
