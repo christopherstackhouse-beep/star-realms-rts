@@ -1,3 +1,4 @@
+import { fleetPresets, isPlayableShip, type LabMode } from './fleet-lab';
 import type { PlayerId, Point, Stance } from '@star-realms/protocol';
 import type { Battlefield } from './battlefield';
 import type { Catalog } from './catalog';
@@ -22,7 +23,23 @@ export type RecoveryAction =
   | { kind: 'instant'; recurring: boolean; source?: string };
 
 export interface SandboxSetup {
-  readonly recovery?: { enemyTrial?: boolean; wingStart?: number; picket?: boolean; extra?: number; purchase?: boolean; capacityDrill?: boolean; wing?: number; rally?: Point; home?: Point; forward?: boolean; corridor?: boolean; relay?: boolean; disabled?: number; reserveTrial?: boolean };
+  readonly fleetLab?: LabMode;
+  readonly recovery?: {
+    enemyTrial?: boolean;
+    wingStart?: number;
+    picket?: boolean;
+    extra?: number;
+    purchase?: boolean;
+    capacityDrill?: boolean;
+    wing?: number;
+    rally?: Point;
+    home?: Point;
+    forward?: boolean;
+    corridor?: boolean;
+    relay?: boolean;
+    disabled?: number;
+    reserveTrial?: boolean;
+  };
   readonly ships: readonly SandboxShip[];
   readonly authority?: Partial<Record<PlayerId, number>>;
   readonly autoTrade?: boolean;
@@ -94,22 +111,7 @@ const comparison = (label: string, unitIds: string[], columns: number) => ({
   })) },
 });
 export const combatScenarios = {
-  approvedFleet: {
-    label: 'Approved fleet',
-    description: 'All ten approved ships. Resume to issue movement orders. F3 toggles performance statistics.',
-    focus: wreckFocus,
-    setup: {
-      ships: [
-        ['scout', 'federation_shuttle', 'viper', 'cutter'],
-        ['explorer', 'embassy_yacht', 'trade_escort'],
-        ['freighter', 'flagship', 'command_ship'],
-      ].flatMap((row, index) => row.map((unitId, column) => ({
-        owner: 'a' as const, unitId,
-        x: wreckFocus.x + (column - (row.length - 1) / 2) * (index === 0 ? 85 : 128),
-        y: wreckFocus.y + (index - 1) * 115,
-      }))),
-    },
-  },
+  ...fleetPresets,
   destructionScale: comparison('Ship Size Comparison',
     ['scout','viper','corvette','trade_escort','flagship','dreadnaught'],3),
   factionEffects: comparison('Faction Destruction Comparison',
@@ -181,7 +183,7 @@ export const combatScenarios = {
     focus: { x: 2260, y: 2000 },
     setup: { ships: ['viper', 'corvette', 'battle_blob'].flatMap((unitId, index) => [
       ...squad('a', unitId, 2400 - [200, 300, 500][index]!, 1650 + index * 350, 1),
-      { owner: 'b' as const, unitId: 'stealth_needle', x: 2400, y: 1650 + index * 350, stance: 'hold' as const },
+      { owner: 'b' as const, unitId: 'cutter', x: 2400, y: 1650 + index * 350, stance: 'hold' as const },
     ]) },
   },
   swarm: {
@@ -265,7 +267,7 @@ export type CombatScenarioId = keyof typeof combatScenarios;
 export function spawnSandbox(setup: SandboxSetup, catalog: Catalog, field: Battlefield, occupied: readonly Ship[] = [], group = 'sandbox') {
   const ships: Ship[] = [];
   for (const [index, fixture] of setup.ships.entries()) {
-    const unit = catalog.units.find(item => item.id === fixture.unitId && item.type === 'ship');
+    const unit = catalog.units.find((item) => item.id === fixture.unitId && isPlayableShip(item));
     if (!unit) throw new Error(`Unknown sandbox ship: ${fixture.unitId}`);
     const ship = spawnShip(`${fixture.owner}-${group}-${index + 1}`, fixture.owner, fixture.battery ? { ...unit, sandboxBattery: true } : unit, fixture, field, [...occupied, ...ships]);
     if (!ship) throw new Error('No safe sandbox berth');

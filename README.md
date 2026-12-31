@@ -1,4 +1,9 @@
-# Star Realms RTS | Milestone 04.2.2a
+# Star Realms RTS | Milestone 04.2.2c
+
+[Play the complete fleet parade](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=approvedFleet&performance=1) · [Compare all 30 in the Shipyard](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?shipyard=true&compare=all) · [Ten scenarios and benchmarks](docs/COMPLETE_FLEET.md) · [Model inventory](docs/FLEET_INVENTORY.md)
+
+Choose **Fleet tools** to place friendly or enemy ships. Select **Resume** to fly or fight. F3 toggles the overlay. The regular Trade Row keeps its prototype deck.
+
 Private fan prototype. Ships now recover automatically at home and share a capacity gate with new deployments. Milestone 03 adds automatic combat, tactical fleet orders, sensor visibility, and ship disablement to the Frontier battlefield. The local demo and authoritative Colyseus room use the same simulation.
 
 Start with AGENTS.md, docs/GAME_DESIGN.md and docs/MILESTONE_04.md. Use the milestone roadmap in order. The unit JSON is the existing design database, not executable ability definitions. The spreadsheet is a reference copy. Do not distribute original card artwork or other protected assets without permission; use placeholders and local asset overrides.
@@ -132,4 +137,4 @@ Open `?shipyard=true` on the client to inspect the approved Scout, Viper and Exp
 
 ### M04.2.2b.1 · Battlefield GLBs
 
-[Play a normal match](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/) or [inspect a paused mixed fleet](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=destructionScale&performance=1). The ten approved models load on demand. Open Settings for ship scale, full models at strategic zoom and the performance overlay (F3). [Controls, performance investigation and validation](docs/BATTLEFIELD_MODELS.md).
+[Play a normal match](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/) or [inspect a paused mixed fleet](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=destructionScale&performance=1). The active fleet loads on demand. Open Settings for ship scale, full models at strategic zoom and the performance overlay (F3). [Controls, performance investigation and validation](docs/BATTLEFIELD_MODELS.md).

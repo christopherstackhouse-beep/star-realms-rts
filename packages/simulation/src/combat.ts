@@ -240,7 +240,7 @@ export class Combat {
     this.deathWitnesses.delete(id);
   }
 
-  step(tick: number, forced: ReadonlySet<string> = new Set()) {
+  step(tick: number, forced: ReadonlySet<string> = new Set(), ceasefire=false) {
     this.refresh();
     for (const owner of PLAYER_IDS) this.effects[owner] = this.effects[owner].filter(({ effect }) => effect.tick > tick - 14);
     const hits = new Map<Entity, number>();
@@ -251,7 +251,7 @@ export class Combat {
         hits.set(this.entities.get(ship.id)!, ship.combat.hull);
         continue;
       }
-      if (ship.tradeRun) continue;
+      if (ceasefire || ship.tradeRun) continue;
       this.engage(ship, tick, hits, shots);
     }
     // Every ship that was operational at the start of this fire phase gets its

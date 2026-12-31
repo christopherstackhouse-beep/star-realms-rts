@@ -2,7 +2,7 @@ import { PLAYER_IDS } from '@star-realms/protocol';
 import { chooseFoundationCommand } from '@star-realms/ai';
 import type { CommandPayload, PlayerProjection, PurchaseRejection, ShipProjection } from '@star-realms/protocol';
 import { LocalMatchAdapter, Match } from '@star-realms/simulation';
-import { combatScenarios, wreckField } from '@star-realms/simulation';
+import { labMode, combatScenarios, wreckField, type LabAction } from '@star-realms/simulation';
 import type { Catalog, CombatScenarioId, RecoveryAction } from '@star-realms/simulation';
 
 import { EffectHistory } from './effect-profiles';
@@ -44,23 +44,39 @@ export class BattlefieldSession {
     const burst = import.meta.env.DEV && scenario === 'massWreckage'
       ? Number(new URLSearchParams(location.search).get('burst')) : 0;
     this.burst = [5,20,40,100].includes(burst) ? burst : 0;
-    const benchmark = this.burst ? {
-      ships: [
-        ...wreckField(this.burst,Math.ceil(Math.sqrt(this.burst))),
-        ...Array.from({ length: 8 }, (_,i) => ({ owner: i < 4 ? 'a' as const : 'b' as const,
-          unitId: 'viper', x: i < 4 ? 1810 : 1990, y: 1950 + (i%4)*38 })),
-      ],
-      recovery: { extra: 400 },
-    } : [25,100,200].includes(count) ? {
-      ships: wreckField(count+8, count > 100 ? 16 : 10).map(s => ({
-        ...s, x: 1900+(s.x-1900)*.54, y: 2000+(s.y-2000)*.54,
-      })),
-      recovery: { disabled: count, extra: 400 },
-    } : null;
+    const half = scenario === 'largeBattle' && new URLSearchParams(location.search).get('fleetSize') === '100';
+    const large = combatScenarios.largeBattle.setup;
+    const benchmark = half
+      ? { ...large, ships: large.ships.filter((_, i) => i % 100 >= 25 && i % 100 < 75) }
+      : this.burst
+        ? {
+            ships: [
+              ...wreckField(this.burst, Math.ceil(Math.sqrt(this.burst))),
+              ...Array.from({ length: 8 }, (_, i) => ({
+                owner: i < 4 ? ('a' as const) : ('b' as const),
+                unitId: 'viper',
+                x: i < 4 ? 1810 : 1990,
+                y: 1950 + (i % 4) * 38,
+              })),
+            ],
+            recovery: { extra: 400 },
+          }
+        : [25, 100, 200].includes(count)
+          ? {
+              ships: wreckField(count + 8, count > 100 ? 16 : 10).map((s) => ({
+                ...s,
+                x: 1900 + (s.x - 1900) * 0.54,
+                y: 2000 + (s.y - 2000) * 0.54,
+              })),
+              recovery: { disabled: count, extra: 400 },
+            }
+          : null;
     this.adapter = new LocalMatchAdapter(new Match({
       matchId: scenario ? 'local-combat-sandbox' : 'local-battlefield', seed: 2026, catalog, stress: localStress,
       ...(scenario ? { sandbox: benchmark ?? combatScenarios[scenario].setup } : {}),
     }));
+    const mode = labMode(scenario);
+    this.reveal = mode === 'battle' || mode === 'convoy';
     this.current = this.adapter.getProjection(PLAYER);
     this.effects = new EffectHistory(this.current,new Map(catalog.units.map(u=>[u.id,u])));
     this.hud = this.current;
@@ -83,6 +99,20 @@ export class BattlefieldSession {
     if (!import.meta.env.DEV) return;
     this.developmentVisibility = value;
     this.ships = this.previous = this.visibleShips();
+  }
+
+  get revealed() {
+    return this.reveal;
+  }
+
+  editFleet(action: LabAction) {
+    if (!this.sandboxClock || !this.adapter.editFleet(action)) return false;
+    if (action.kind === 'disable' && this.sandboxClock.paused) this.advance(performance.now());
+    this.current = this.adapter.getProjection(PLAYER);
+    this.previous = this.ships = this.visibleShips();
+    this.effects.update(this.current);
+    this.publish();
+    return true;
   }
 
   setReveal(value: boolean) {

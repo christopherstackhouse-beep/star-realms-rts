@@ -43,6 +43,7 @@ function release(batches: InstancedMesh[]) {
   }
 }
 export function battlefieldModels(scene: Scene, limit: number, pool = new ModelPool()) {
+  const failures = new Set<string>();
   const requested = new Set<string>();
   const loaded = new Map<string, { lease: Lease; batches: InstancedMesh[]; radius: number }>();
   let disposed = false,
@@ -50,6 +51,9 @@ export function battlefieldModels(scene: Scene, limit: number, pool = new ModelP
   return {
     get revision() {
       return revision;
+    },
+    failed(id: string) {
+      return failures.has(id) || !registry.has(id);
     },
     lookup(id: string) {
       const design = registry.get(id);
@@ -74,7 +78,11 @@ export function battlefieldModels(scene: Scene, limit: number, pool = new ModelP
             }
           })
           .catch((error) => {
-            if (!disposed) console.warn('Using tactical fallback for ' + id, error);
+            if (!disposed) {
+              failures.add(id);
+              revision++;
+              console.warn('Using tactical fallback for ' + id, error);
+            }
           });
       }
       return loaded.get(id);

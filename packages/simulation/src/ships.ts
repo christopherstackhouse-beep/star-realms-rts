@@ -1,3 +1,4 @@
+import { isPlayableShip } from './fleet-lab';
 import { PLAYER_IDS } from '@star-realms/protocol';
 import type { PlayerId, Point, ShipProjection, Stance, TargetPriority } from '@star-realms/protocol';
 import { clamp, clampPoint, distance, turnDelta } from './battlefield';
@@ -94,6 +95,7 @@ export function spawnShips(catalog: Catalog, field: Battlefield, stress: boolean
 export function spawnShip(
   id: string, owner: PlayerId, unit: UnitDesign, desired: Point, field: Battlefield, occupied: readonly Ship[],
 ): Ship | undefined {
+  if (!isPlayableShip(unit)) return;
   const radius = 7 + unit.hull * 2;
   const position = spawnPosition(desired, field, radius, occupied);
   if (!position) return;

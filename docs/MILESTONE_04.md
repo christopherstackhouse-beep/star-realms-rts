@@ -2,13 +2,15 @@
 
 ## Increments
 
+- **04.2.2c (current)** makes [all 30 models playable](COMPLETE_FLEET.md). The [inventory](FLEET_INVENTORY.md) covers neutral and four faction groups. Stealth Needle remains in the source data for reference only.
+
 - **04.0 (accepted)** implements shared tick-based repairs, instant repair, capacity, automatic launch and ready reserve. The recovery lab is temporary and local.
 - **04.1 through 04.1.2 (accepted)** adds persistent assignments, fleet reintegration, rally points and the permanent Recovery panel. See [fleet playtesting](#fleet-playtesting).
 - **04.2.0** adds persistent damaged hulls, inspection and sensor filtering.
 - **04.2.1 (accepted)** adds destruction, debris and retrieval effects. Audio and announcements remain future work.
 - **04.2.2a** establishes the [3D pipeline and Shipyard](SHIP_ASSET_PIPELINE.md) for three approved models. Gameplay integration is deferred.
 - **04.2.2b** adds seven approved Trade Federation originals to the Shipyard. [Fleet validation, controls and captures](TRADE_FEDERATION.md) cover comparisons, tactical inspection and instanced stress tests. The battlefield, catalog and simulation remain unchanged.
-- **04.2.2b.1 (current)** brings the ten approved designs to live WebGL ships, with [scale and local performance monitoring](BATTLEFIELD_MODELS.md).
+- **04.2.2b.1** brings the ten approved designs to live WebGL ships, with [scale and local performance monitoring](BATTLEFIELD_MODELS.md).
 
 Relay construction and other infrastructure gameplay remain outside this increment.
 
@@ -65,7 +67,7 @@ Homeworld capacity starts at 30. Eight Scouts and two Vipers consume 10. The sou
 | Missile Bot | 2 | 1 | 20 | 30 | 600 | 1 | 1 |
 | Supply Bot | 3 | 0 | 15 | 40 | 800 | 1 | 1 |
 | Patrol Mech | 4 | 2 | 30 | 50 | 1000 | 2 | 1 |
-| Stealth Needle | 4 | 2 | 30 | 50 | 1000 | 2 | 1 |
+| Stealth Needle (historical only) | 4 | 2 | 30 | 50 | 1000 | 2 | 1 |
 | Battle Mech | 5 | 3 | 45 | 60 | 1200 | 3 | 2 |
 | Missile Mech | 6 | 4 | 60 | 75 | 1500 | 4 | 2 |
 | Imperial Fighter | 1 | 1 | 20 | 25 | 500 | 1 | 1 |

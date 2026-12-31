@@ -40,7 +40,8 @@ function CombatEvent({ entry, name }: { entry: CombatLogEntry; name(asset: Comba
     <div>{name(entry.source)} → {name(entry.target)}</div></>;
 }
 
-export function SandboxPanel({ wrecks, selection, scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+export function SandboxPanel({ tools, wrecks, selection, scenario, onScenario, restart, session, tick, reveal, setReveal, inspected, catalog, units, closeInspection }: {
+  tools: React.ReactNode;
   selection: readonly string[];
   scenario: CombatScenarioId;
   onScenario(value: CombatScenarioId): void;
@@ -109,6 +110,7 @@ export function SandboxPanel({ wrecks, selection, scenario, onScenario, restart,
       </div>
       <label className="sandbox-reveal"><input type="checkbox" checked={reveal}
         onChange={event => setReveal(event.target.checked)} /> Reveal Battlefield</label>
+      {tools}
       <label className="sandbox-reveal"><input type="checkbox" checked={diagnostics}
         onChange={event => { session.diagnostics = event.target.checked; setDiagnostics(session.diagnostics); }} />
         Range diagnostics</label>

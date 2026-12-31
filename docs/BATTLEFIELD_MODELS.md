@@ -1,8 +1,10 @@
-# M04.2.2b.1 · Battlefield models
+# M04.2.2c · Battlefield models
+
+[Scenario links, screenshots and performance](COMPLETE_FLEET.md) · [All 30 designs](FLEET_INVENTORY.md)
 
 ## Manual playtest
 
-- [All ten approved ships with performance overlay](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=approvedFleet&performance=1) starts paused. Select Resume to move the fleet.
+- [All 30 approved ships with performance overlay](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=approvedFleet&performance=1) starts paused. Select Resume to move the fleet.
 
 - [Normal gameplay with statistics](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?performance=1) starts with eight Scouts and two Vipers. Select a group, order movement and rotate the camera. Check team rings and selection. Buy an approved card and check deployment when available.
 - [Mixed fleet](https://star-realms-rts-git-milestone-ccbfcc-christopherstackhouse-beep.vercel.app/?sandbox=destructionScale) starts paused. Check the Scout, Viper, Trade Escort and Flagship beside two tactical substitutes. Disable a ship and advance the clock.
@@ -16,11 +18,11 @@ Use F3 or Settings → Performance overlay. The readout floats over the canvas. 
 
 The overlay samples painted animation callbacks, including canvas effects when a static 3D layer is reused. Current FPS is the reciprocal of the latest interval. Average uses total elapsed time across the last 300 intervals. The 1% low uses the mean duration of the slowest 1% rounded up. Values refresh at most twice per second. Background visibility changes, closing the panel and Reset statistics clear the sample history. Sim is the most recent local adapter step, which can be stale when paused.
 
-Ships counts the active local projection, including only permitted contacts. Visible counts frustum candidates before occlusion. GLB and placeholder counts partition that visible set. Strategic symbols and Canvas 2D count as placeholders. Wrecks include projected friendly losses and visible enemy wreckage. Calls and triangles are WebGL submissions for the last world draw, including terrain and excluding the independent 2D layers. Canvas 2D reports those metrics as unavailable. GPU identification depends on browser exposure. The overlay reads the existing timers and render counters. No rolling window, GPU lookup, report formatting or material traversal runs for a closed overlay. The existing sandbox effects readout still uses scene counters.
+Ships counts the active local projection, including only permitted contacts. Visible counts frustum candidates before occlusion. GLB and placeholder counts partition that visible set. Strategic symbols and Canvas 2D count as placeholders. Check the next line for intentional icons, pending loads, failed assets or the tactical renderer. Wrecks include projected friendly losses and visible enemy wreckage. Calls and triangles are WebGL submissions for the last world draw, including terrain and excluding the independent 2D layers. Canvas 2D reports those metrics as unavailable. GPU identification depends on browser exposure. The overlay reads the existing timers and render counters. No rolling window, GPU lookup, report formatting or material traversal runs for a closed overlay. The existing sandbox effects readout still uses scene counters.
 
 ## Rendering
 
-The shared manifest maps projected unit IDs to the three neutral and seven Trade Federation designs. Only designs encountered in a projected 3D view request assets. No changes to authoritative state, visibility or gameplay are required. The Shipyard's ModelPool validates and normalizes one source per design per renderer. A failed or unknown design retains the owner-colored tactical fallback. Reopening a match retries loading. WebGL-unavailable browsers keep Canvas 2D.
+The shared manifest maps projected unit IDs to all 30 designs. Preload the opening projection once per unique design. Later designs load as they enter view. Inactive scenarios request no assets. No changes to authoritative state, visibility or gameplay are required. The Shipyard's ModelPool validates and normalizes one source per design per renderer. A failed or unknown design retains the owner-colored tactical fallback. Reopening a match retries loading. WebGL-unavailable browsers keep Canvas 2D.
 
 Bake normalized node transforms into temporary geometry copies and merge only primitives sharing an authored material. Release temporary copies after merging. All ships of the same design share geometry, materials and one instance transform buffer across material batches. Each visible instance uses the existing interpolated position and negative heading yaw. The team ring conveys ownership without recoloring the original. A sphere test rejects off-camera instances before upload. Empty batches are hidden. Model readiness invalidates a static scene even when paused. Unchanged transforms, camera, destination and selection reuse the 3D layer. Canvas effects keep their clock. Teardown releases batches and leases, including late loads. Future approved designs use the same registry.
 

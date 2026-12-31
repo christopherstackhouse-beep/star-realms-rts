@@ -1,3 +1,5 @@
+import { FleetTools,type Placement } from './fleet-tools';
+import { labMode } from '@star-realms/simulation';
 import {readScale} from './frame-samples';
 import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { reinforcementMode, FORMATIONS, FORMATION_NAMES, STANCES, TARGET_PRIORITIES } from '@star-realms/protocol';
@@ -43,18 +45,20 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   const field = useMemo(() => getBattlefield(catalog.map), [catalog]);
   const [stress] = useState(() => import.meta.env.DEV && new URLSearchParams(location.search).get('stress') === '1');
   const [session] = useState(() => new BattlefieldSession(catalog, stress && !scenario, scenario));
+  const mode = labMode(scenario);
   const [camera] = useState(() => {
     const rig = new BattlefieldCamera(field.width, field.height, field.homeworlds.find(home => home.id === 'a')!);
     if (scenario) {
       rig.setPreset(['capitalDestruction','factionEffects','destructionScale','lastStandEffects'].includes(scenario) ? 'cinematic' :
-        scenario === 'ranges' || scenario === 'harassment' || 'recovery' in combatScenarios[scenario].setup ? 'command' : 'cinematic');
+        mode || scenario === 'ranges' || scenario === 'harassment' || 'recovery' in combatScenarios[scenario].setup ? 'command' : 'cinematic');
       rig.focus(combatScenarios[scenario].focus);
       rig.update(1);
     }
     return rig;
   });
   const view = useSyncExternalStore(session.subscribe, session.snapshot);
-  const [reveal, setReveal] = useState(false);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [reveal, setReveal] = useState(session.revealed);
   const [inspectedEnemyId, setInspectedEnemyId] = useState<string | null>(null);
   const inspectedEnemy = scenario && inspectedEnemyId
     ? session.ships.find(ship => ship.id === inspectedEnemyId && ship.owner !== view.playerId) : undefined;
@@ -193,6 +197,10 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
   }
 
   function cancel() {
+    if (placement) {
+      setPlacement(null);
+      return;
+    }
     if (cinematic) setCinematic(false);
     else if (detail) setWreck(null);
     else if (touchMode === 'rally') setTouchMode('pan');
@@ -212,6 +220,13 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
     },
   };
   const actions: FieldActions = {
+    placeShip: placement
+      ? (point) => {
+          const ok = session.editFleet({ ...placement, point });
+          setPlacement(null);
+          setNotice(ok ? 'Fleet updated' : 'No free berth or ship limit reached');
+        }
+      : null,
     wrecks,
     selected,
     touchMode,
@@ -221,23 +236,27 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
       setHomeSelected(true);
       setPanel('fleet');
     },
-    marker: cinematic ? null : homeSelected ? view.homeRally : contextFleet?.rally ?? null,
-    trainingFlags: !cinematic && stagingTrial
-      ? { home: view.homeRally, fleet: (contextFleet ?? view.fleets[0])?.rally ?? null } : null,
+    marker: cinematic ? null : homeSelected ? view.homeRally : (contextFleet?.rally ?? null),
+    trainingFlags:
+      !cinematic && stagingTrial
+        ? { home: view.homeRally, fleet: (contextFleet ?? view.fleets[0])?.rally ?? null }
+        : null,
     canInspectEnemy: scenario !== null,
-    inspect: id => {
+    inspect: (id) => {
       if (cinematic || !scenario) return;
       select([], false);
       setInspectedEnemyId(id);
     },
-    select: (ids, additive) => { if (!cinematic) select(ids, additive); },
+    select: (ids, additive) => {
+      if (!cinematic) select(ids, additive);
+    },
     move,
-    assignGroup: group => {
+    assignGroup: (group) => {
       if (!actualSelection.length) return;
       session.enqueue({ type: 'assign-group', group, shipIds: [...actualSelection] });
       setNotice(`Control group ${group} assigned`);
     },
-    recallGroup: group => {
+    recallGroup: (group) => {
       const ids = session.current.controlGroups[group];
       if (ids) {
         select(ids, false);
@@ -523,7 +542,11 @@ function LocalBattlefield({ catalog, scenario, onScenario, restart }: {
                   </div>
                 )}
               </HudTools>
-              {scenario && <SandboxPanel wrecks={wrecks} selection={actualSelection} scenario={scenario} onScenario={onScenario} restart={restart} session={session}
+              {scenario && <SandboxPanel
+                tools={mode && <FleetTools session={session} catalog={catalog} selected={[...selected]} mode={mode}
+                  placement={placement} place={setPlacement} scale={modelScale} setScale={setModelScale}
+                  monitor={monitor} setMonitor={setMonitor} />}
+                wrecks={wrecks} selection={actualSelection} scenario={scenario} onScenario={onScenario} restart={restart} session={session}
                 tick={view.tick} reveal={reveal} setReveal={value => {
                   session.setReveal(value);
                   setReveal(value);

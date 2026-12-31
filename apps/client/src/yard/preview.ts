@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { profile, retrievalDuration } from '../effect-profiles';
-import { loadCatalog } from '@star-realms/simulation';
+import { isPlayableShip, loadCatalog } from '@star-realms/simulation';
 import { components, designs, meshes, type Lease, type Model } from './models';
 
-export const ships = loadCatalog().data!.units.filter((u) => u.type === 'ship');
+export const ships = loadCatalog().data!.units.filter(isPlayableShip);
 for (const d of designs) {
   if (!ships.some((u) => u.id === d.id && u.name === d.name && u.faction === d.faction))
     throw Error('Unknown ship design ' + d.id);

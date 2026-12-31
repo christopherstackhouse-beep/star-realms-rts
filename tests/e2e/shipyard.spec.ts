@@ -137,12 +137,12 @@ test('filters and compares Federation and neutral ships', async ({ page }) => {
   await choose(page, 'Faction', 'All Ships');
   await button(page, 'Compare All Ships').click();
   await ready(page);
-  await expect(names).toHaveCount(10);
+  await expect(names).toHaveCount(30);
   await choose(page, 'Scale', 'Normalized');
   await expect(names.last()).toContainText('1.00×');
   await button(page, 'Scout').click();
   await ready(page);
-  await expect(names).toHaveCount(9);
+  await expect(names).toHaveCount(29);
   await choose(page, 'Role pairs', 'scout,federation_shuttle');
   await ready(page);
   await expect(names).toHaveCount(2);

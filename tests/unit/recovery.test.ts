@@ -83,7 +83,7 @@ it('loses a real returning cargo and resumes a fresh trade run', () => {
 it('resolves exactly one Last Stand per disablement across redeployment', () => {
   const m = setup({ recovery: {}, ships: [
     { owner: 'a', unitId: 'explorer', x: 955, y: 2000 },
-    { owner: 'b', unitId: 'stealth_needle', x: 1005, y: 2000 },
+    { owner: 'b', unitId: 'cutter', x: 1005, y: 2000 },
   ] });
   for (let life = 1; life <= 2; life++) {
     act(m, disable('a-sandbox-1'));

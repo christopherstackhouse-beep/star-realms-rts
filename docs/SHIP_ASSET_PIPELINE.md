@@ -1,5 +1,9 @@
 # Ship asset pipeline and Shipyard
 
+**M04.2.2c** · See the [complete inventory](FLEET_INVENTORY.md) for original paths, SHA-256, triangle counts, node hierarchies, relative lengths and provisional attachment candidates. All 20 additional files were relocated intact. Seven identical root Federation copies were removed. Each new model faces −X with +Y up. The existing 180° yaw aligns the nose to +X. Center the complete bounds and apply a uniform scale. No per-axis deformation, tail clipping or body-only overrides were applied. Inspect Blob Fighter, Ram, Battle Blob, Blob Carrier, Supply Bot and Imperial Fighter against Scout at both comparison scales before changing any apparent body size.
+
+Add a playable catalog ID and its manifest entry for each new design. The Shipyard derives filters from those entries. Update parade rows and inventory together. The battlefield uses the same normalized geometry and PBR materials. Retain authored emission and colors, including the sealed Mothership prow. Validate launch points against artist sockets before replacing the existing simulation-driven effects. [Battlefield tests](COMPLETE_FLEET.md) cover the live integration.
+
 **M04.2.2b Shipyard baseline** · The [Trade Federation report](TRADE_FEDERATION.md) extends this pipeline to ten designs. Use its updated visual lengths, comparison controls and attachment notes. The neutral measurements and benchmark below describe M04.2.2a.
 
 M04.2.2a provides a local inspection environment in the preview build. It does not replace any live battlefield model. It reads catalog data and effect profiles without creating a match, opening a room or issuing commands.

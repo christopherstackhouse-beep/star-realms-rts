@@ -54,3 +54,7 @@ The approved 04.2.2b request supersedes the earlier plan for neutral battlefield
 ## M04.2.2b.1 · Full-quality battlefield ships
 
 Following approval of 861f5d4, use the ten approved GLBs for live ships. Keep strategic silhouettes as a user-overridable view and continue supporting missing designs and Canvas 2D. Keep all triangles and authored materials. Choose 26 world units for a 1× Scout as a provisional display reference, independent of physical radius. SwiftShader results inform profiling. Physical GPU testing remains open. No new faction or gameplay changes.
+
+## M04.2.2c · Complete fleet
+
+The owner excluded Stealth Needle. Keep the source record intact and use isPlayableShip for the playable roster. No copying mechanic. Preserve the prototype deck, multiplayer protocol and all normal gameplay values. Ship choice, accelerated queues, ceasefire, capacity grants and scripted raids belong to local fleet scenarios only. Use the shared manifest and instanced renderer for all factions. Keep ownership rings separate from authored materials. Retain original GLBs at full quality and treat software rendering measurements as diagnostic. See [results and limits](COMPLETE_FLEET.md).

@@ -8,3 +8,4 @@ export { combatScenarios, wreckField, type RecoveryAction, type CombatScenarioId
 export { profile as combatProfile, weaponRange, weaponPeriod, sensorRange } from './combat-balance';
 
 export type { CombatAsset, CombatLogEntry } from './combat-journal';
+export { fleetPresets, labMode, labDefaults, isPlayableShip, type LabAction, type LabOptions } from './fleet-lab';

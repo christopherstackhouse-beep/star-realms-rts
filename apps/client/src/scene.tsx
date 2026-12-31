@@ -71,6 +71,7 @@ export default function FrontierScene({ modelScale, fullModels, monitor, closeMo
     let paint: ReturnType<typeof createBattlefieldRenderer> | ReturnType<typeof createFallbackRenderer>;
     try {
       paint = createBattlefieldRenderer(canvas, field, reduced);
+      paint.preload(session.ships);
       setRendererState('webgl');
     } catch {
       paint = createFallbackRenderer(alternate, field);
@@ -238,7 +239,7 @@ export default function FrontierScene({ modelScale, fullModels, monitor, closeMo
       if(import.meta.env.DEV && monitor)host!.dataset.frameTick=String(universeTick);
       const sample=monitor?.frames.record(now);
       if(monitor && sample){
-        const {visible,glbs,calls,triangles,gpu}=paint.metrics();
+        const { visible, glbs, calls, triangles, gpu, breakdown } = paint.metrics();
         const view=session.current;
         const wreckage=view.recovery.filter(job=>job.loss).length+view.enemyWreckage.length;
         const quality=currentActions.current.wrecks.quality;
@@ -247,6 +248,7 @@ export default function FrontierScene({ modelScale, fullModels, monitor, closeMo
           `Frame ${sample.ms.toFixed(1)} ms · Sim ${session.stepMs.toFixed(2)} ms`,
           `Ships ${rendered.length} · Visible ${visible} · Wrecks ${wreckage}`,
           `GLB ${glbs} · Placeholders ${visible-glbs}`,
+          breakdown,
           `Triangles ${triangles} · Calls ${calls}`,
           `${'stats' in paint?'WebGL 2':'Canvas 2D'} · ${reduced?'Reduced':'Standard'} · FX ${quality}`,
           `Scale ${modelScale.toFixed(2)}× · ${fullModels?'Full':'Auto'}`,

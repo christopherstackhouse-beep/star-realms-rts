@@ -64,6 +64,15 @@ export class Recovery {
     this.reserve = this.reserve.filter(job => job.shipId !== id);
   }
 
+  clearJobs() {
+    this.timed.clear();
+    this.reserve = [];
+  }
+
+  get pendingCount() {
+    return this.timed.size + this.reserve.length;
+  }
+
   get pendingCapacity() {
     let total = 0;
     for (const job of this.timed.values()) if (!job.previous) total += job.unit.capacity_used;
@@ -88,7 +97,8 @@ export class Recovery {
   }
 
   resolve(tick: number, effects: readonly RepairEffect[], eligible: (source: string) => boolean,
-    active: () => number, launch: (job: Job) => boolean) {
+    active: () => number, launch: (job: Job) => boolean,
+    lab?: import('./fleet-lab').LabOptions) {
     const before = this.reserve.length;
     const complete = (job: Job) => {
       this.timed.delete(job.shipId);
@@ -96,7 +106,10 @@ export class Recovery {
       if (job.previous) this.record(tick, 'repair completed', job.shipId);
       this.reserve.push(job);
     };
-    for (const job of this.timed.values()) if (job.readyTick <= tick) complete(job);
+    for (const job of this.timed.values()) {
+      if (job.previous && lab?.noRecovery) continue;
+      if (job.readyTick <= tick || (job.previous ? lab?.instantRepair : lab?.instantDeployment)) complete(job);
+    }
 
     // Recurring sources can hold one charge each. One-shot triggers remain independent.
     const triggers = effects.filter(effect => !effect.recurring);
@@ -131,6 +144,7 @@ export class Recovery {
     if (this.reserve.length !== before) this.reserve.sort(byCompletion);
     let available = this.maximum - active();
     this.reserve = this.reserve.filter(job => {
+      if (job.previous && lab?.noRecovery) return true;
       const cost = job.unit.capacity_used;
       if (cost <= available && launch(job)) {
         available -= cost;

@@ -60,7 +60,7 @@ export function createFallbackRenderer(canvas: HTMLCanvasElement, field: Battlef
   let visible=0;
   return {
     revision:0,
-    metrics:()=>({visible,glbs:0,gpu:'Unavailable',calls:'—',triangles:'—'}),
+    metrics:()=>({visible,glbs:0,breakdown:'Tactical canvas',gpu:'Unavailable',calls:'—',triangles:'—'}),
     resize(width: number, height: number) { canvas.width = width; canvas.height = height; },
     draw(rig: BattlefieldCamera, ships: readonly ShipProjection[], selected: ReadonlySet<string>, destination: Point | null, multiplier=1) {
       visible=0;

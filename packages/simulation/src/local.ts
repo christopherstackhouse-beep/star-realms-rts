@@ -20,6 +20,10 @@ export class LocalMatchAdapter implements MatchEndpoint {
     return this.match.getDevelopmentShips();
   }
 
+  editFleet(action: Parameters<Match['editFleet']>[0]) {
+    return this.match.editFleet(action);
+  }
+
   sandboxRecovery(action: Parameters<Match['sandboxRecovery']>[0]) {
     return this.match.sandboxRecovery(action);
   }

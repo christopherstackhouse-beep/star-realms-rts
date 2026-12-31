@@ -442,3 +442,9 @@ kbd { color: var(--muted); margin-left: 4px; }
 @media (max-height: 540px), (max-width: 600px) {
  .perf-panel { font-size:10px; line-height:1.25; max-width:min(270px, 82vw); }
 }
+.fleet-tools { border-block: 1px solid var(--border); padding: 5px 0; }
+.fleet-tools summary { cursor: pointer; color: var(--accent); padding: 6px; font-weight: 650; }
+.fleet-tools > div { display:grid; gap:6px; padding:6px 0; }
+.fleet-tools :is(label,button,select) { font-size:12px; min-width:0; white-space:normal; }
+.fleet-tools input[type=range] { width:100%; }
+.fleet-tools .check { display:flex; gap:6px; align-items:center; }

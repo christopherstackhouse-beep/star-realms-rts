@@ -161,7 +161,10 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
     new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.66, depthWrite: false }), SHIP_LIMIT);
   const colors = { a: new Color(OWNERS.a), b: new Color(OWNERS.b) };
   scene.add(teams);
-  let visible = 0, glbs = 0;
+  let visible = 0,
+    glbs = 0,
+    icons = 0,
+    failed = 0;
   let gpu: string | undefined;
   const dynamic = [teams, selection, engines, ...[...batches.values()].flatMap(batch => [batch.models, batch.icons])];
   for (const mesh of dynamic) {
@@ -171,6 +174,9 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
   }
 
   return {
+    preload(ships:readonly ShipProjection[]){
+      for(const id of new Set(ships.map(ship=>ship.unitId)))fleet.lookup(id);
+    },
     get revision() { return fleet.revision; },
     metrics() {
       if (!gpu) {
@@ -178,7 +184,14 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
       }
-      return { visible, glbs, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, gpu };
+      return {
+        visible,
+        glbs,
+        breakdown: `Icons ${icons} · Loading ${visible - glbs - icons - failed} · Failed ${failed}`,
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        gpu,
+      };
     },
     stats() {
       const materials = new Set<Material>();
@@ -197,7 +210,7 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
       const distant = !full && rig.distance > 3300;
       const length = referenceLength * multiplier;
       frustum.setFromProjectionMatrix(projection.multiplyMatrices(rig.camera.projectionMatrix, rig.camera.matrixWorldInverse));
-      visible = glbs = 0;
+      visible = glbs = icons = failed = 0;
       fleet.begin();
       grid.visible = rig.distance > 1000;
       for (const mesh of dynamic) mesh.count = 0;
@@ -223,6 +236,8 @@ export function createBattlefieldRenderer(canvas: HTMLCanvasElement, field: Batt
           teams.setColorAt(teams.count, colors[ship.owner]);
           teams.setMatrixAt(teams.count++, dummy.matrix);
         } else {
+          if (distant) icons++;
+          else if (fleet.failed(ship.unitId)) failed++;
           const batch = batches.get(`${ship.owner}-${ship.model}`)!;
           const mesh = distant ? batch.icons : batch.models;
           mesh.setMatrixAt(mesh.count++, dummy.matrix);

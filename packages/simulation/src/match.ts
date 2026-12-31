@@ -1,3 +1,4 @@
+import { isPlayableShip, labDefaults, type LabAction, type LabOptions } from './fleet-lab';
 import { commandSchema, PLAYER_IDS } from '@star-realms/protocol';
 import type { Command, CommandPayload, CommandResult, MatchEndpoint, PlayerId, PlayerProjection, PurchaseReceipt, PurchaseRejection, TradeDeposit } from '@star-realms/protocol';
 import type { Catalog } from './catalog';
@@ -20,6 +21,19 @@ import { TradeRoutes } from './trade';
 import type { TradeEvent } from './trade';
 import { tradeAmount, tradeUnits } from './currency';
 import { createSeededRng } from './rng';
+
+function copyLabAction(action: LabAction): LabAction {
+  switch (action.kind) {
+    case 'spawn':
+      return { ...action, point: { ...action.point } };
+    case 'options':
+      return { ...action, options: { ...action.options } };
+    case 'clear':
+      return { ...action };
+    default:
+      return { ...action, ids: [...action.ids] };
+  }
+}
 
 function copyAction(action: RecoveryAction): RecoveryAction {
   return action.kind === 'disable' ? { ...action, ids: [...action.ids] } : { ...action };
@@ -82,8 +96,10 @@ export class Match implements MatchEndpoint {
   constructor(private readonly options: MatchOptions) {
     this.tickRate = options.catalog.balance.simulation_hz;
     this.field = getBattlefield(options.catalog.map);
-    this.ships = options.sandbox ? spawnSandbox(options.sandbox, options.catalog, this.field)
-      : spawnShips(options.catalog, this.field, options.stress ?? false);
+    this.ships =
+      options.sandbox && options.sandbox.fleetLab !== 'open'
+        ? spawnSandbox(options.sandbox, options.catalog, this.field)
+        : spawnShips(options.catalog, this.field, options.stress ?? false);
     this.movement = new FleetMovement(this.field);
     this.shipById = new Map(this.ships.map(ship => [ship.id, ship]));
     this.market = new Market(options.catalog, options.seed, options.marketUnitIds);
@@ -102,6 +118,14 @@ export class Match implements MatchEndpoint {
       recovery: new Recovery(options.catalog.balance.starting_capacity, (options.seed ^ salt) >>> 0), deposits: [], lastPurchase: null,
     });
     this.players = { a: makePlayer(0x472f53, 'a'), b: makePlayer(0x34bb81, 'b') };
+    const mode = options.sandbox?.fleetLab;
+    if (mode) {
+      this.configureLab(labDefaults(mode));
+      if (mode === 'battle' || mode === 'convoy') {
+        this.approach('a', this.ships, 2080);
+        this.approach('b', this.ships, 1720);
+      }
+    }
     const trial = options.sandbox?.recovery;
     if (trial) {
       const player = this.players.a;
@@ -133,6 +157,111 @@ export class Match implements MatchEndpoint {
         }
       }
     }
+  }
+
+  // Only the local adapter can issue these actions. They are outside the wire schema.
+  private lab?: LabOptions;
+  private labSequence = 0;
+  private nextWave = 0;
+  private readonly labLog: { tick: number; action: LabAction }[] = [];
+  private readonly labDisabled = new Set<string>();
+
+  private configureLab(options: LabOptions) {
+    if (this.lab?.raidSeconds !== options.raidSeconds)
+      this.nextWave = this.tick + options.raidSeconds * this.tickRate;
+    this.lab = { ...options };
+    for (const id of PLAYER_IDS)
+      this.players[id].recovery.setSource('lab', options.unlimitedCapacity ? 10000 : 0, this.tick);
+  }
+
+  private spawnGroup(action: Extract<LabAction, { kind: 'spawn' }>) {
+    const { owner, unitId, count, point } = action;
+    const unit = this.options.catalog.units.find((u) => u.id === unitId && isPlayableShip(u));
+    if (!unit || !Number.isInteger(count) || count < 1 || count > 100 || !Number.isFinite(point.x + point.y))
+      return [];
+    const created: Ship[] = [];
+    // Reserve instance slots for pending purchases as well as returning ships.
+    const room =
+      256 - this.ships.length - PLAYER_IDS.reduce((sum, id) => sum + this.players[id].recovery.pendingCount, 0);
+    for (let i = 0; i < Math.min(room, count); i++) {
+      const angle = i * 2.399963,
+        r = Math.sqrt(i) * (20 + unit.hull * 4);
+      const position = { x: point.x + Math.cos(angle) * r, y: point.y + Math.sin(angle) * r };
+      const ship = spawnShip(owner + '-lab-' + ++this.labSequence, owner, unit, position, this.field, this.ships);
+      if (!ship) break;
+      this.ships.push(ship);
+      this.shipById.set(ship.id, ship);
+      created.push(ship);
+      if (this.autoTrade && unit.default_role === 'Trade' && unit.trade_value > 0) this.tradeRoutes.start(ship);
+    }
+    return created;
+  }
+
+  private approach(owner: PlayerId, ships: Ship[], x: number) {
+    const fighters = ships.filter((s) => s.owner === owner && !s.tradeRun && s.combat.disabledAt === null);
+    // Smaller wings avoid pathfinding a single formation across the full map.
+    for (let i = 0; i < fighters.length; i += 10) {
+      const wing = fighters.slice(i, i + 10);
+      const y = wing.reduce((sum, s) => sum + s.position.y, 0) / wing.length;
+      this.applyOrder(owner, {
+        type: 'combat',
+        shipIds: wing.map((s) => s.id),
+        order: { kind: 'attack-move', target: { x, y }, formation: 'balanced' },
+      });
+    }
+  }
+
+  editFleet(action: LabAction) {
+    if (!this.lab || this.combat.finished) return false;
+    if (action.kind === 'spawn') {
+      if (!this.spawnGroup(action).length) return false;
+    } else if (action.kind === 'options') {
+      this.configureLab(action.options);
+    } else if (action.kind === 'disable') {
+      for (const id of action.ids) this.labDisabled.add(id);
+    } else {
+      if (action.kind === 'clear') this.players[action.owner].recovery.clearJobs();
+      for (const ship of [...this.ships]) {
+        if (action.kind === 'clear' ? ship.owner !== action.owner : !action.ids.includes(ship.id)) continue;
+        const player = this.players[ship.owner];
+        player.returns.loss(ship);
+        player.recovery.withdraw(ship.id);
+        this.tradeRoutes.stop(ship);
+        for (const [id, fleet] of player.fleets) {
+          fleet.ships.delete(ship.id);
+          if (!fleet.ships.size) player.fleets.delete(id);
+        }
+        for (const [key, ids] of player.groups)
+          player.groups.set(
+            key,
+            ids.filter((id) => id !== ship.id),
+          );
+        this.shipById.delete(ship.id);
+        this.ships.splice(this.ships.indexOf(ship), 1);
+      }
+    }
+    this.labLog.push({ tick: this.tick, action: copyLabAction(action) });
+    this.combat.refresh();
+    return true;
+  }
+
+  private launchRaid() {
+    if (
+      !this.lab?.raidSeconds ||
+      this.options.sandbox?.fleetLab !== 'open' ||
+      this.tick < this.nextWave ||
+      this.lab.noCombat
+    )
+      return;
+    this.nextWave = this.tick + this.lab.raidSeconds * this.tickRate;
+    const attackers = this.spawnGroup({
+      kind: 'spawn',
+      unitId: 'blob_fighter',
+      owner: 'b',
+      point: { x: 1800, y: 2000 },
+      count: 4,
+    });
+    this.approach('b', attackers, 650);
   }
 
   private get autoTrade() {
@@ -178,7 +307,9 @@ export class Match implements MatchEndpoint {
   step(): void {
     if (this.combat.finished) return;
     if (this.pendingRaid !== null) this.applySandboxRaid(this.pendingRaid);
-    const forced = new Set<string>();
+    this.launchRaid();
+    const forced = new Set(this.labDisabled);
+    this.labDisabled.clear();
     const effects: RepairEffect[] = [];
     for (const action of this.recoveryActions.splice(0)) {
       if (action.kind === 'enemy-loss') {
@@ -212,7 +343,7 @@ export class Match implements MatchEndpoint {
     }
     stepShips(this.ships, this.field, 1 / this.tickRate);
     this.tick += 1;
-    const losses = this.combat.step(this.tick, forced);
+    const losses = this.combat.step(this.tick, forced, this.lab?.noCombat);
     for (const ship of losses) {
       this.players[ship.owner].returns.loss(ship);
       this.players[ship.owner].recovery.disable(ship, this.tickRate);
@@ -267,7 +398,7 @@ export class Match implements MatchEndpoint {
       tickRate: this.tickRate,
       own: {
         authority: this.combat.authority(playerId),
-        trade: tradeAmount(player.trade),
+        trade: this.lab?.unlimitedTrade?9999:tradeAmount(player.trade),
         capacity: player.recovery.maximum,
         nextSequence: player.sequence + 1,
         privateFixture: player.privateFixture,
@@ -544,7 +675,12 @@ export class Match implements MatchEndpoint {
     const unit = this.market.offeredUnit(offerId);
     if (!unit) return 'offer-unavailable';
     const player = this.players[playerId];
-    if (player.trade < tradeUnits(unit.trade_cost)) return 'insufficient-trade';
+    if (
+      this.lab &&
+      this.ships.length + PLAYER_IDS.reduce((n, id) => n + this.players[id].recovery.pendingCount, 0) >= 256
+    )
+      return 'insufficient-capacity';
+    if (!this.lab?.unlimitedTrade && player.trade < tradeUnits(unit.trade_cost)) return 'insufficient-trade';
     const contracted = this.ships.reduce((total, ship) => total + (ship.owner === playerId ? ship.capacity : 0), 0);
     if (contracted + player.recovery.pendingCapacity + unit.capacity_used > player.recovery.maximum) {
       return 'insufficient-capacity';
@@ -559,7 +695,7 @@ export class Match implements MatchEndpoint {
 
     const unit = this.market.offeredUnit(offerId)!;
     this.market.take(offerId);
-    player.trade -= tradeUnits(unit.trade_cost);
+    if (!this.lab?.unlimitedTrade) player.trade -= tradeUnits(unit.trade_cost);
     player.recovery.purchase({
       shipId: `${playerId}-purchase-${player.nextPurchase++}`,
       unitId: unit.id,
@@ -595,7 +731,7 @@ export class Match implements MatchEndpoint {
         this.restore(ship, previous);
         changed = true;
         return true;
-      });
+      },this.lab);
     }
     if (changed) this.combat.refresh();
   }
@@ -608,8 +744,11 @@ export class Match implements MatchEndpoint {
       stress: this.options.stress ?? false,
       autoTrade: this.autoTrade,
       sandbox: this.options.sandbox,
+      ...(this.lab
+        ? { fleetEdits: this.labLog.map(({ tick, action }) => ({ tick, action: copyLabAction(action) })) }
+        : {}),
       sandboxRecovery: this.recoveryLog.map(({ tick, action }) => ({ tick, action: copyAction(action) })),
-      sandboxRaids: this.raidLog.map(event => ({ ...event })),
+      sandboxRaids: this.raidLog.map((event) => ({ ...event })),
       marketUnitIds: this.options.marketUnitIds && [...this.options.marketUnitIds],
       commands: this.commandLog.map(({ acceptedAtTick, command }) => ({
         acceptedAtTick,

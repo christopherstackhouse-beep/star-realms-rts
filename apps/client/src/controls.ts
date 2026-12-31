@@ -5,6 +5,7 @@ import type { BattlefieldSession } from './session';
 export type TouchMode = 'rally' | 'pan' | 'select' | 'move' | 'attack' | 'attack-move' | 'defend' | 'escort' | 'retreat';
 
 export interface FieldActions {
+  placeShip?: ((point: Point) => void) | null;
   wrecks: import('./wreckage').WreckOptions;
   selected: ReadonlySet<string>;
   touchMode: TouchMode;
@@ -169,6 +170,20 @@ export function bindFieldControls(
 
   canvas.addEventListener('pointerup', event => {
     const point = pixel(event);
+    const spawn = readActions().placeShip;
+    if (
+      spawn &&
+      event.button === 0 &&
+      box.hidden &&
+      (event.pointerType !== 'touch' || (!touchMoved && touches.size === 1))
+    ) {
+      const { w, h } = size();
+      const target = rig.ground(point, w, h);
+      if (target) spawn(target);
+      touches.delete(event.pointerId);
+      drag = undefined;
+      return;
+    }
     if (event.pointerType === 'touch') {
       touches.delete(event.pointerId);
       if (!touchMoved && !touches.size) {

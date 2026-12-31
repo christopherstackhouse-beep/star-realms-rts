@@ -1,3 +1,4 @@
+import { isPlayableShip } from './fleet-lab';
 import type { MarketOffer } from '@star-realms/protocol';
 import prototypeDeck from '../../../data/market/PROTOTYPE_DECK.json' with { type: 'json' };
 import type { Catalog } from './catalog';
@@ -10,7 +11,9 @@ export class Market {
   private readonly slots: (MarketOffer | null)[];
 
   constructor(catalog: Catalog, seed: number, unitIds: readonly string[] = prototypeDeck) {
-    this.units = new Map(catalog.units.map(unit => [unit.id, unit]));
+    this.units = new Map(
+      catalog.units.filter((unit) => unit.type !== 'ship' || isPlayableShip(unit)).map((unit) => [unit.id, unit]),
+    );
     if (new Set(unitIds).size !== unitIds.length) throw new Error('Duplicate unit in prototype deck');
     const cards: MarketOffer[] = [];
     for (const id of unitIds) {
